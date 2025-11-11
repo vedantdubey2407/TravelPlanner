@@ -1,0 +1,34 @@
+[
+  {
+    "id": 1,
+    "name": "Manali",
+    "image": "https://images.unsplash.com/photo-1651509094074-e8acaeb84d8f?ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NHx8Z3VsbWFyZ3xlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&q=60&w=1000",
+    "location": "Himachal Pradesh",
+    "description": "A picturesque hill station nestled in the mountains of Himachal Pradesh, famous for its snow-capped peaks and adventure sports.",
+    "rating": 4.7
+  },
+  {
+    "id": 2,
+    "name": "Jaipur",
+    "image": "https://images.unsplash.com/photo-1651509094074-e8acaeb84d8f?ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NHx8Z3VsbWFyZ3xlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&q=60&w=1000",
+    "location": "Rajasthan",
+    "description": "The Pink City of India, known for its magnificent palaces, vibrant culture, and rich heritage architecture.",
+    "rating": 4.8
+  },
+  {
+    "id": 3,
+    "name": "Goa",
+    "image": "https://images.unsplash.com/photo-1651509094074-e8acaeb84d8f?ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NHx8Z3VsbWFyZ3xlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&q=60&w=1000",
+    "location": "India",
+    "description": "India's favorite beach destination with golden beaches, vibrant nightlife, and Portuguese-influenced architecture.",
+    "rating": 4.6
+  },
+  {
+    "id": 4,
+    "name": "Kodaikanal",
+    "image": "https://images.unsplash.com/photo-1651509094074-e8acaeb84d8f?ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NHx8Z3VsbWFyZ3xlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&q=60&w=1000",
+    "location": "Tamil Nadu",
+    "description": "A charming hill station known for its scenic beauty, misty hills, and serene lakes.",
+    "rating": 4.5
+  }
+]
