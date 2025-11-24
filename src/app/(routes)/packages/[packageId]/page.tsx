@@ -1,33 +1,69 @@
 import { notFound } from "next/navigation";
-import { getPackageById } from "@/lib/packagesData";
+import { fetchPackages } from "@/lib/packagesData";
+import { TravelPackage } from "@/types/package";
+import BookingSection from "./BookingSection"; // ✅ client component
 
-export default async function PackageDetailPage({ params }: { params: { packageId: string } }) {
-  const pack = await getPackageById(Number(params.packageId));
+export default async function PackageDetailPage({
+  params,
+}: {
+  params: Promise<{ packageId: string }>;
+}) {
+  // ✅ Unwrap the promise
+  const { packageId } = await params;
+  const id = Number(packageId);
+
+  // ✅ Fetch packages
+  const packages: TravelPackage[] = await fetchPackages();
+
+  // ✅ Find matching one
+  const pack = packages.find((p) => p.id === id);
   if (!pack) return notFound();
 
   return (
-    <div className="max-w-5xl mx-auto py-10 px-4">
-      <img
-        src={pack.image}
-        alt={pack.name}
-        className="w-full h-80 object-cover rounded-xl shadow-md mb-6"
-      />
+    <div className="min-h-screen text-white">
 
-      <h1 className="text-3xl font-bold mb-2">{pack.name}</h1>
+      {/* ================= HERO IMAGE ================= */}
+      <div className="relative w-full h-[60vh]">
+        <img
+          src={pack.image}
+          alt={pack.name}
+          className="w-full h-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/10 to-black/80"></div>
 
-      <div className="flex justify-between items-center mb-6">
-        <span className="text-blue-600 dark:text-blue-400 font-medium">
-          ⭐ {pack.rating || "4.5"}
-        </span>
-        <span className="text-lg font-semibold">
-          {pack.duration} • {pack.price}
-        </span>
+        <div className="absolute bottom-6 left-6 sm:left-12">
+          <h1 className="text-4xl sm:text-6xl font-extrabold">{pack.name}</h1>
+          <p className="mt-2 text-lg text-blue-200">⏱️ {pack.duration}</p>
+        </div>
       </div>
 
-      <p className="text-gray-700 dark:text-gray-300 leading-relaxed">
-        {pack.description ||
-          "Enjoy an unforgettable travel experience with curated stays, sightseeing, and activities."}
-      </p>
+      {/* ================= CONTENT ================= */}
+      <div className="max-w-6xl mx-auto flex flex-col lg:flex-row gap-12 py-12 px-6">
+
+        {/* LEFT SECTION */}
+        <div className="flex-1">
+          <p className="text-gray-300 leading-relaxed text-lg">{pack.description}</p>
+
+          {Array.isArray(pack.destinationsIncluded) && pack.destinationsIncluded.length > 0 && (
+            <div className="mt-8">
+              <h2 className="text-xl font-semibold mb-3">🌍 Destinations Included</h2>
+              <div className="flex flex-wrap gap-3">
+                {pack.destinationsIncluded.map((d, i) => (
+                  <span
+                    key={i}
+                    className="text-sm bg-blue-600/20 border border-blue-500/40 px-3 py-1 rounded-full text-blue-200"
+                  >
+                    {d}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ✅ RIGHT SIDEBAR (Client Component) */}
+        <BookingSection pack={pack} />
+      </div>
     </div>
   );
 }

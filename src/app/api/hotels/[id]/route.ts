@@ -1,4 +1,3 @@
-// C:\review3\src\app\api\hotels\[id]\route.ts
 import { NextResponse } from "next/server";
 import { fetchHotelsByLocation } from "@/lib/googlePlaces";
 
@@ -10,16 +9,14 @@ interface APIHotel {
   photo: string | null;
 }
 
-export async function GET(
-  _req: Request,
-  context: { params: { id: string } }
-) {
-  const { id } = context.params;
+export async function GET(req: Request, context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
 
-  // Temporarily fetch from default city (your UI already sets city in the hotels list page)
-  const hotels = await fetchHotelsByLocation("Bangalore");
+  const { searchParams } = new URL(req.url);
+  const city = searchParams.get("city") || "Bangalore";
 
-  // ✅ Type is now known (no more implicit any)
+  const hotels = await fetchHotelsByLocation(city);
+
   const hotel = hotels.find((h: APIHotel) => String(h.id) === String(id));
 
   if (!hotel) {

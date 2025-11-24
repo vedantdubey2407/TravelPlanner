@@ -1,77 +1,200 @@
+/* ------------------------------------------------------- */
+/* 📖 Curated Travel Journal — Global Styles (Tailwind v4)  */
+/* ------------------------------------------------------- */
+
+/* ✅ 1️⃣ Google Fonts MUST be imported first */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Merriweather:wght@400;700&display=swap');
+
+/* ✅ 2️⃣ Then Tailwind base imports */
 @import "tailwindcss";
 
-/* Light / Dark Theme Variables */
+/* ✅ 3️⃣ Then Tailwind plugins */
+@plugin "tailwindcss-animate";
+
+/* ------------------------------------------------------- */
+/* 🌈 Theme Variables — Light & Dark Mode                  */
+/* ------------------------------------------------------- */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --radius: 0.625rem;
+
+  /* Light Theme (warm, elegant journal feel) */
+  --background: #FAFAF5; /* Cream */
+  --foreground: #152A4A; /* Deep navy */
+  --navy: #152A4A;
+  --gold: #B8860B;
+  --cream: #FAFAF5;
+
+  --card: #FFFFFF;
+  --card-foreground: #1A1A1A;
+  --accent: #B8860B;
+  --accent-foreground: #152A4A;
+  --border: #E2E0D5;
+  --input: #F5F3E7;
+  --ring: #B8860B;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+.dark {
+  /* Dark Mode (deep, moody gold accents) */
+  --background: #0B1220;
+  --foreground: #F8FAFC;
+  --navy: #F8FAFC;
+  --gold: #D4AF37;
+  --cream: #152A4A;
+
+  --card: #1E293B;
+  --card-foreground: #F8FAFC;
+  --accent: #D4AF37;
+  --accent-foreground: #0B1220;
+  --border: #334155;
+  --input: #1E293B;
+  --ring: #D4AF37;
+}
+
+/* ------------------------------------------------------- */
+/* 🪶 Base Element Styles                                  */
+/* ------------------------------------------------------- */
+
+* {
+  @apply border-border outline-ring/50 transition-colors duration-300;
 }
 
 body {
-  background-color: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: 'Inter', ui-sans-serif, system-ui;
+  @apply bg-background text-foreground;
+  line-height: 1.65;
 }
 
-/* ✅ Clean Text Clamp Utilities */
-/* ✅ Cross-browser multi-line clamp utility */
+h1,
+h2,
+h3,
+h4,
+h5 {
+  font-family: 'Merriweather', serif;
+  font-weight: 700;
+  color: var(--navy);
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: var(--gold);
+  transition: color 0.3s ease;
+}
+a:hover {
+  color: var(--navy);
+}
+
+/* ------------------------------------------------------- */
+/* 🧱 Custom Utility Classes                                */
+/* ------------------------------------------------------- */
+
+/* ✅ Text Clamping */
 .clamp-3 {
   display: -webkit-box;
-  -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-box-orient: vertical;
   overflow: hidden;
 }
-
 .clamp-5 {
   display: -webkit-box;
-  -webkit-box-orient: vertical;
   -webkit-line-clamp: 5;
-  line-clamp: 5;
+  -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-
-/* Inputs */
+/* ✅ Input Field */
 .input {
-  width: 100%;
-  padding: 0.75rem;
-  border: 1px solid #d1d5db;
-  border-radius: 0.5rem;
-  background: transparent;
-  outline: none;
+  @apply w-full p-3 border border-[color:var(--gold)]/30 rounded-lg bg-white text-[color:var(--navy)] placeholder-[color:rgba(21,42,74,0.6)] focus:ring-2 focus:ring-[color:var(--gold)] outline-none transition-all;
 }
 
-.input:focus {
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.4);
-}
-
-/* Buttons */
+/* ✅ Buttons */
 .btn-primary {
-  background-color: #2563eb;
-  color: white;
-  padding: 0.75rem;
-  border-radius: 0.5rem;
-  font-weight: 600;
-  transition: 0.2s;
+  @apply inline-block bg-[color:var(--navy)] text-white font-semibold py-3 px-6 rounded-lg shadow-md hover:shadow-lg hover:bg-[color:rgba(21,42,74,0.9)] transition-all;
 }
 
-.btn-primary:hover {
-  background-color: #1d4ed8;
+.btn-gold {
+  @apply inline-block bg-[color:var(--gold)] text-[color:var(--navy)] font-semibold py-3 px-6 rounded-lg shadow-md hover:shadow-lg hover:bg-[color:rgba(184,134,11,0.9)] transition-all;
 }
 
-.btn-primary:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.btn-primary:disabled,
+.btn-gold:disabled {
+  @apply opacity-60 cursor-not-allowed;
 }
 
-/* ✅ Additional shared UI styles (if used) */
+/* ✅ Card Hover — Polaroid/Journal look */
+.card-hover {
+  @apply transform transition-transform duration-300 shadow-md hover:-translate-y-2 hover:rotate-[-1deg] hover:shadow-lg hover:ring-1 hover:ring-[color:var(--gold)]/30;
+}
+
+/* ✅ Search Bar */
+.search-bar {
+  @apply bg-white rounded-full shadow-md p-3 flex items-center gap-3 border border-[color:var(--gold)]/20 focus-within:ring-2 focus-within:ring-[color:var(--gold)] transition-all;
+}
+
+/* ✅ Focus Glow */
+.glow-focus {
+  box-shadow: 0 0 10px rgba(212, 175, 55, 0.4);
+}
+
+/* ✅ Hero Overlay (Depth Gradient) */
+.hero-overlay {
+  background: linear-gradient(
+    to bottom,
+    rgba(21, 42, 74, 0.7),
+    rgba(21, 42, 74, 0.45),
+    rgba(21, 42, 74, 0.8)
+  );
+}
+
+/* ✅ Soft Wave Hero Cut */
+.hero-wave {
+  clip-path: path(
+    "M0,100 Q50,150 100,100 T200,100 T300,100 T400,100 T500,100 T600,100 T700,100 T800,100 V200 H0 Z"
+  );
+}
+
+/* ✅ Hero Text Responsiveness */
+.hero-text {
+  @apply text-center md:text-left max-w-2xl mx-auto md:mx-0;
+}
+
+/* ------------------------------------------------------- */
+/* 🧩 Tailwind v4 Theme Tokens                              */
+/* ------------------------------------------------------- */
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Custom Palette Tokens */
+  --navy: var(--navy);
+  --gold: var(--gold);
+  --cream: var(--cream);
+
+  /* Shadows */
+  --shadow-card: 0 6px 14px rgba(21, 42, 74, 0.12);
+  --shadow-elevated: 0 10px 25px rgba(0, 0, 0, 0.15);
+  --shadow-elevated-strong: 0 18px 45px rgba(21, 42, 74, 0.18),
+    0 6px 12px rgba(0, 0, 0, 0.08);
+}
+
+/* ------------------------------------------------------- */
+/* 🧩 Imports (Optional local CSS extensions)                */
+/* ------------------------------------------------------- */
 @import "../styles/animations.css";
 @import "../styles/components.css";
+@import "tw-animate-css";
+
+/* ------------------------------------------------------- */
+/* ✅ End of Curated Travel Journal Theme                   */
+/* ------------------------------------------------------- */
