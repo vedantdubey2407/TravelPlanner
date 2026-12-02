@@ -148,7 +148,7 @@ export function ChatWidget() {
               placeholder="Ask about travel…"
               aria-label="Message"
               maxLength={4000}
-              className="max-h-28 min-h-10 flex-1 resize-none rounded-xl border bg-card px-3 py-2.5 text-sm focus:border-accent focus:outline-none"
+              className="max-h-28 min-h-10 flex-1 resize-none rounded-xl border bg-card px-3 py-2.5 text-base focus:border-accent focus:outline-none sm:text-sm"
             />
             <Button type="submit" variant="accent" size="icon" className="size-10" disabled={busy || !input.trim()} aria-label="Send">
               <SendHorizonal />

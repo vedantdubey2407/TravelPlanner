@@ -153,7 +153,7 @@ export function TipsAndPacking({ plan }: { plan: TripPlan }) {
           <p className="mb-3 text-xs text-muted-foreground">
             {packed.size}/{plan.packing.length} packed
           </p>
-          <ul className="space-y-1.5">
+          <ul className="space-y-0.5 sm:space-y-1.5">
             {plan.packing.map((item, i) => {
               const on = packed.has(i);
               return (
@@ -168,7 +168,7 @@ export function TipsAndPacking({ plan }: { plan: TripPlan }) {
                         return n;
                       })
                     }
-                    className="flex w-full items-center gap-2 rounded-lg px-1 py-0.5 text-left text-sm hover:bg-muted/60"
+                    className="flex min-h-10 w-full items-center gap-2 rounded-lg px-1 py-1 text-left text-sm hover:bg-muted/60 sm:min-h-0 sm:py-0.5"
                     aria-pressed={on}
                   >
                     {on ? <CheckSquare className="size-4 text-teal" /> : <Square className="size-4 text-muted-foreground" />}
