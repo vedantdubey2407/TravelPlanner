@@ -12,7 +12,7 @@
 |---|---|
 | 🗺️ **Mapped itineraries** | Every stop is pinned on an interactive Leaflet/OSM map, with a colour-coded route for each day |
 | 🧭 **Grouped by area** | Places are clustered by neighbourhood (k-means++ style seeding with balanced assignment) and ordered by nearest neighbour, so a day stays in one part of town |
-| ✨ **AI planning** | Gemini 2.5 Flash writes the plan with **structured JSON output**, grounded in the real place list. The output is validated with zod and enriched with true coordinates and photos |
+| ✨ **AI planning** | Gemini (3.5 Flash-Lite by default, with automatic fallback to other current models) writes the plan with **structured JSON output**, grounded in the real place list. The output is validated with zod and enriched with true coordinates and photos |
 | 🛟 **Graceful fallback** | No key, bad model output or an API outage? A deterministic planner builds the itinerary from the same data. The app never shows a blank screen |
 | ☀️ **Weather-aware** | Live 16-day forecast, or "typical weather" from last year's data for trips further out. Tips and packing adapt to it |
 | 💰 **Budget estimates** | Stay, food, activities and transport per tier, in ₹ / $ / €, total and per person |

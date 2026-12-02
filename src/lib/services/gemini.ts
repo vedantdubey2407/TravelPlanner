@@ -10,9 +10,46 @@ function ai() {
   return client;
 }
 
-/** Light thinking for flash models: better plans without 30s+ latency. */
-function thinking() {
-  return env.geminiModel.startsWith("gemini-2.5-flash") ? { thinkingConfig: { thinkingBudget: 512 } } : {};
+/**
+ * Google retires model names regularly (new keys lost access to gemini-2.5-flash in 2026).
+ * Try GEMINI_MODEL first if set, then current models in order, and remember whichever works.
+ */
+export const MODEL_CANDIDATES = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"];
+let workingModel: string | null = null;
+
+export function currentModel() {
+  return workingModel ?? env.geminiModel ?? MODEL_CANDIDATES[0];
+}
+
+function isModelUnavailable(err: unknown) {
+  const e = err as { status?: number; message?: string };
+  return e.status === 404 || /no longer available|is not found|not supported for generateContent/i.test(e.message ?? "");
+}
+
+/** Run `fn` with the first model this API key can use. */
+export async function withModel<T>(fn: (model: string) => Promise<T>): Promise<T> {
+  const order = workingModel
+    ? [workingModel]
+    : [...new Set([env.geminiModel, ...MODEL_CANDIDATES].filter((m): m is string => !!m))];
+  let lastErr: unknown;
+  for (const model of order) {
+    try {
+      const result = await fn(model);
+      workingModel = model;
+      return result;
+    } catch (err) {
+      lastErr = err;
+      if (!isModelUnavailable(err)) throw err;
+      console.warn(`[gemini] model ${model} unavailable for this key, trying the next one`);
+      if (workingModel === model) workingModel = null;
+    }
+  }
+  throw lastErr;
+}
+
+/** Light thinking for 2.5 flash models; newer models pick sensible defaults themselves. */
+function thinking(model: string) {
+  return model.startsWith("gemini-2.5-flash") && !model.includes("lite") ? { thinkingConfig: { thinkingBudget: 512 } } : {};
 }
 
 const ALLOWED_KEYS = new Set([
@@ -57,8 +94,8 @@ export async function generateJson<T extends z.ZodType>(opts: {
 }): Promise<z.infer<T>> {
   const jsonSchema = toGeminiSchema(z.toJSONSchema(opts.schema));
   const call = (withSchema: boolean) =>
-    ai().models.generateContent({
-      model: env.geminiModel,
+    withModel((model) => ai().models.generateContent({
+      model,
       contents: opts.prompt,
       config: {
         systemInstruction: opts.system,
@@ -66,9 +103,9 @@ export async function generateJson<T extends z.ZodType>(opts: {
         ...(withSchema ? { responseJsonSchema: jsonSchema } : {}),
         temperature: 0.6,
         abortSignal: AbortSignal.timeout(opts.timeoutMs ?? 60_000),
-        ...thinking(),
+        ...thinking(model),
       },
-    });
+    }));
 
   let res;
   try {
@@ -88,11 +125,13 @@ export type ChatTurn = { role: "user" | "assistant"; content: string };
 
 /** Stream a chat completion as plain text chunks. */
 export async function streamChat(system: string, turns: ChatTurn[]) {
-  const stream = await ai().models.generateContentStream({
-    model: env.geminiModel,
-    contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.content }] })),
-    config: { systemInstruction: system, temperature: 0.7, abortSignal: AbortSignal.timeout(60_000), ...thinking() },
-  });
+  const stream = await withModel((model) =>
+    ai().models.generateContentStream({
+      model,
+      contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.content }] })),
+      config: { systemInstruction: system, temperature: 0.7, abortSignal: AbortSignal.timeout(60_000), ...thinking(model) },
+    }),
+  );
   const encoder = new TextEncoder();
   return new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -108,4 +147,16 @@ export async function streamChat(system: string, turns: ChatTurn[]) {
       }
     },
   });
+}
+
+/** Tiny call used by /api/health?check=ai. */
+export async function pingModel() {
+  const res = await withModel((model) =>
+    ai().models.generateContent({
+      model,
+      contents: "Reply with the single word: pong",
+      config: { maxOutputTokens: 20, abortSignal: AbortSignal.timeout(20_000) },
+    }),
+  );
+  return { model: currentModel(), reply: res.text?.trim() };
 }
