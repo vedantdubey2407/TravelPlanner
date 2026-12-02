@@ -16,7 +16,7 @@ export const CATEGORY_KEYWORDS: Record<string, RegExp> = {
 };
 
 const REJECT =
-  /\b(school|college|university|institute|hospital|clinic|railway station|metro station|bus (station|stand|depot)|airport|constituency|ward|village|neighbou?rhood|suburb|locality|census town|town in|city in|company|bank|corporation|office|ministry|department|road|street|highway|expressway|district|tehsil|taluka?|municipal|police|court|hotel|apartment|residential|cinema|theatre company|disambiguation|list of|stadium|cricket ground|power station|railway line|metro line|newspaper|radio|television|political party|election|assembly|lok sabha|vidhan sabha|tram|bus route|sports club|football club)\b/i;
+  /\b(school|college|university|institute|hospital|clinic|railway station|metro station|bus (station|stand|depot)|airport|constituency|ward|village|neighbou?rhood|suburb|locality|census town|town in|city in|company|bank|corporation|office|ministry|department|road|street|highway|expressway|district|tehsil|taluka?|municipal|police|court|hotel|apartment|residential|cinema|theatre company|disambiguation|list of|stadium|cricket ground|power station|railway line|metro line|newspaper|radio|television|political party|election|assembly|lok sabha|vidhan sabha|tram|bus route|sports club|football club|epidemics?|outbreak|battle of|siege of|massacre|riots?|attacks?|bombings?|disaster|earthquake|floods?|cyclone|festival \d{4}|\d{4} .*(event|games|election))\b/i;
 
 const INTEREST_CATEGORIES: Record<string, string[]> = {
   history: ["fort", "monument", "museum"],
@@ -40,14 +40,20 @@ export type RawWikiPlace = {
   image?: string;
   views?: number;
   url?: string;
+  /** Category implied by how we found it (e.g. a "beach" search) when the article itself doesn't say. */
+  hint?: string;
 };
+
+const SETTLEMENT = /^(village|town|city|census town|suburb|neighbou?rhood|locality)\b/i;
 
 export function categorize(text: string): string | undefined {
   for (const [cat, re] of Object.entries(CATEGORY_KEYWORDS)) if (re.test(text)) return cat;
   return undefined;
 }
 
-export function isRejected(p: Pick<RawWikiPlace, "title" | "description">) {
+export function isRejected(p: Pick<RawWikiPlace, "title" | "description" | "hint">) {
+  // Beach towns (Anjuna, Baga…) are filed as village articles; keep them when found via a beach search.
+  if (p.hint === "beach" && SETTLEMENT.test(p.description ?? "")) return false;
   const text = `${p.title} ${p.description ?? ""}`;
   // A clear attraction keyword in the title overrides weak negative words in the description.
   if (categorize(p.title)) return REJECT.test(p.title);
@@ -55,7 +61,7 @@ export function isRejected(p: Pick<RawWikiPlace, "title" | "description">) {
 }
 
 export function scorePlace(p: RawWikiPlace, interests: string[] = []) {
-  const category = categorize(`${p.title} ${p.description ?? ""}`);
+  const category = categorize(`${p.title} ${p.description ?? ""}`) ?? p.hint;
   let score = 0;
   if (category) score += 4;
   if (p.image) score += 2;
@@ -103,4 +109,17 @@ export function rankPlaces(raw: RawWikiPlace[], interests: string[] = [], limit 
       return true;
     })
     .slice(0, limit);
+}
+
+/**
+ * Pick up to `max` hub points for a large region: the most-read geotagged articles
+ * (usually the main towns), at least `minKm` apart. Used to run local searches there.
+ */
+export function pickHubs(raw: RawWikiPlace[], max = 3, minKm = 25): RawWikiPlace[] {
+  const hubs: RawWikiPlace[] = [];
+  for (const p of [...raw].sort((a, b) => (b.views ?? 0) - (a.views ?? 0))) {
+    if (hubs.length >= max) break;
+    if (hubs.every((h) => haversineKm(h, p) >= minKm)) hubs.push(p);
+  }
+  return hubs;
 }

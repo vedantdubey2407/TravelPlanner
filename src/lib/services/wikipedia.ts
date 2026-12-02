@@ -2,7 +2,7 @@ import "server-only";
 import { fetchJson, settle } from "../http";
 import type { Destination, Place } from "../planner/schema";
 import { bboxDiagonalKm } from "../planner/geo";
-import { INTEREST_SEARCH, rankPlaces, type RawWikiPlace } from "./places-scoring";
+import { INTEREST_SEARCH, pickHubs, rankPlaces, type RawWikiPlace } from "./places-scoring";
 
 const API = "https://en.wikipedia.org/w/api.php";
 
@@ -84,15 +84,16 @@ function insideBbox(p: RawWikiPlace, bbox: [number, number, number, number], mar
  *  - Large regions (states, countries): keyword search constrained to the bounding box,
  *    because a 10 km radius around a state's centroid is meaningless.
  */
-export async function findPlaces(dest: Destination, interests: string[] = []): Promise<Place[]> {
+export async function findPlaces(dest: Destination & { wikiTitle?: string }, interests: string[] = []): Promise<Place[]> {
   const big = dest.bbox ? bboxDiagonalKm(dest.bbox) > 60 : false;
   const keywords = "fort OR palace OR temple OR museum OR lake OR park OR beach OR monument OR market";
+  const inside = (list: RawWikiPlace[]) => (dest.bbox ? list.filter((p) => insideBbox(p, dest.bbox!, big ? 0.1 : 0.05)) : list);
 
   const interestQueries = interests
-    .map((i) => INTEREST_SEARCH[i])
-    .filter((q, i, a): q is string => !!q && a.indexOf(q) === i)
+    .map((i) => ({ q: INTEREST_SEARCH[i], hint: i === "beaches" ? "beach" : undefined }))
+    .filter((x, i, a): x is { q: string; hint: string | undefined } => !!x.q && a.findIndex((y) => y.q === x.q) === i)
     .slice(0, 3)
-    .map((q) => settle(textSearch(`${dest.name} ${q}`), [], "wiki interest search"));
+    .map(({ q, hint }) => settle(textSearch(`${dest.name} ${q}`), [], "wiki interest search").then((ps) => ps.map((p) => ({ ...p, hint }))));
 
   const batches = await Promise.all([
     big ? Promise.resolve([]) : settle(geosearch(dest.lat, dest.lon), [], "wiki geosearch"),
@@ -100,9 +101,19 @@ export async function findPlaces(dest: Destination, interests: string[] = []): P
     big ? settle(textSearch(`tourist attractions in ${dest.name}`), [], "wiki search") : Promise.resolve([]),
     ...interestQueries,
   ]);
+  let raw = inside(batches.flat());
 
-  let raw = batches.flat();
-  if (dest.bbox) raw = raw.filter((p) => insideBbox(p, dest.bbox!, big ? 0.1 : 0.05));
+  // Regions (states, countries): Wikipedia's location search only covers ~10 km, so search
+  // around the region's main hubs — its most-read towns — instead of its empty centroid.
+  if (big) {
+    const hubs = pickHubs(raw, 3, 25);
+    const local = await Promise.all(hubs.map((h) => settle(geosearch(h.lat, h.lon), [], "wiki hub geosearch")));
+    raw = [...raw, ...inside(local.flat())];
+  }
+
+  // Drop the destination's own article ("Goa", "Jaipur") — it's the place itself, not a sight in it.
+  const self = new Set([dest.name.toLowerCase(), dest.wikiTitle?.toLowerCase()].filter(Boolean));
+  raw = raw.filter((p) => !self.has(p.title.toLowerCase()));
 
   const ranked = rankPlaces(raw, interests, 40, big ? 20 : undefined);
   const extracts = await settle(getExtracts(ranked.slice(0, 30).map((p) => p.title)), {}, "wiki extracts");
