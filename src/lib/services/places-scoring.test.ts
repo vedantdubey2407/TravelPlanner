@@ -46,3 +46,30 @@ describe("density boost for regions", () => {
     expect(rankPlaces([isolated, ...hub])[0].title).toBe("Remote Waterfall");
   });
 });
+
+describe("regions", () => {
+  it("keeps beach towns found through a beach search", () => {
+    const anjuna = p("Anjuna", { description: "Town in Goa, India", hint: "beach" });
+    expect(isRejected(anjuna)).toBe(false);
+    expect(isRejected({ ...anjuna, hint: undefined })).toBe(true);
+    expect(rankPlaces([anjuna])[0].category).toBe("beach");
+  });
+  it("picks well-separated, popular hubs", async () => {
+    const { pickHubs } = await import("./places-scoring");
+    const hubs = pickHubs([
+      p("Panaji", { lat: 15.49, lon: 73.82, views: 9000 }),
+      p("Old Goa", { lat: 15.5, lon: 73.91, views: 8000 }), // 10 km from Panaji → skipped
+      p("Margao", { lat: 15.27, lon: 73.96, views: 7000 }),
+      p("Canacona", { lat: 15.0, lon: 74.04, views: 100 }),
+    ], 3, 25);
+    expect(hubs.map((h) => h.title)).toEqual(["Panaji", "Margao", "Canacona"]);
+  });
+});
+
+describe("events are not places", () => {
+  it("rejects historical events and disasters", () => {
+    expect(isRejected(p("Epidemics in Chorão Island", { description: "Disease outbreak in Goa, India", hint: "beach" }))).toBe(true);
+    expect(isRejected(p("Battle of Goa (1638)", { description: "1638 naval battle" }))).toBe(true);
+    expect(isRejected(p("Fort Aguada", { description: "Historic site in Goa, India" }))).toBe(false);
+  });
+});
