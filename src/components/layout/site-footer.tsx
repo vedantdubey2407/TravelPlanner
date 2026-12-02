@@ -3,7 +3,7 @@ import Link from "next/link";
 export function SiteFooter() {
   return (
     <footer className="mt-24 border-t">
-      <div className="container-page flex flex-col gap-4 py-10 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+      <div className="container-page flex flex-col gap-4 pt-10 pb-24 text-sm sm:pb-10 text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
         <p>
           © {new Date().getFullYear()} TravelPlanner · Built by{" "}
           <a className="font-medium text-foreground hover:underline" href="https://github.com/vedantdubey2407">

@@ -70,7 +70,7 @@ export function DestinationInput({
         autoComplete="off"
         autoFocus={autoFocus}
         placeholder="Jaipur, Kerala, Tokyo…"
-        className="h-12 pl-10 text-base"
+        className="h-12 pl-10 text-base sm:h-12 sm:text-base"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onBlur={() => setTimeout(() => setOpen(false), 120)}

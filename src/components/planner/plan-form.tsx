@@ -53,7 +53,7 @@ function Segmented<T extends string>({ options, value, onChange, label }: { opti
           key={o}
           onClick={() => onChange(o)}
           className={cn(
-            "rounded-lg px-2 py-2 text-sm font-medium capitalize transition",
+            "min-h-10 rounded-lg px-2 py-2 text-sm font-medium capitalize transition",
             value === o ? "bg-card shadow-sm" : "text-muted-foreground hover:text-foreground",
           )}
         >
@@ -66,15 +66,15 @@ function Segmented<T extends string>({ options, value, onChange, label }: { opti
 
 function Stepper({ value, min, max, onChange, label, suffix }: { value: number; min: number; max: number; onChange: (n: number) => void; label: string; suffix: string }) {
   return (
-    <div className="flex h-11 items-center justify-between rounded-xl border bg-card px-1.5">
-      <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Fewer ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}>
+    <div className="flex h-12 items-center justify-between rounded-xl border bg-card px-1 sm:h-11 sm:px-1.5">
+      <Button type="button" variant="ghost" size="icon" className="size-10 sm:size-8" aria-label={`Fewer ${label}`} disabled={value <= min} onClick={() => onChange(value - 1)}>
         <Minus />
       </Button>
       <span className="text-sm font-semibold tabular-nums" aria-live="polite">
         {value} {suffix}
         {value === 1 ? "" : "s"}
       </span>
-      <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`More ${label}`} disabled={value >= max} onClick={() => onChange(value + 1)}>
+      <Button type="button" variant="ghost" size="icon" className="size-10 sm:size-8" aria-label={`More ${label}`} disabled={value >= max} onClick={() => onChange(value + 1)}>
         <Plus />
       </Button>
     </div>
@@ -138,7 +138,7 @@ export function PlanForm({
             id="currency"
             value={form.currency}
             onChange={(e) => set("currency", e.target.value as FormState["currency"])}
-            className="h-11 w-full rounded-xl border bg-card px-3 text-sm sm:w-24"
+            className="h-12 w-full rounded-xl border bg-card px-3 text-base sm:h-11 sm:w-24 sm:text-sm"
           >
             {CURRENCIES.map((c) => (
               <option key={c}>{c}</option>
@@ -159,7 +159,7 @@ export function PlanForm({
                 aria-pressed={on}
                 onClick={() => set("interests", on ? form.interests.filter((x) => x !== i) : [...form.interests, i])}
                 className={cn(
-                  "rounded-full border px-3 py-1.5 text-sm capitalize transition",
+                  "min-h-10 rounded-full border px-3.5 py-2 text-sm capitalize transition sm:min-h-0 sm:py-1.5",
                   on ? "border-accent bg-accent/10 font-medium text-accent" : "bg-card text-muted-foreground hover:text-foreground",
                 )}
               >

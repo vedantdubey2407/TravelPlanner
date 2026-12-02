@@ -59,7 +59,7 @@ function ActivityItem({ a, day, index, currency }: { a: Activity; day: number; i
               )}
               {a.lat != null && (
                 <a
-                  className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+                  className="-my-2 inline-flex items-center gap-1 py-2.5 text-xs font-medium text-accent hover:underline"
                   href={`https://www.google.com/maps/search/?api=1&query=${a.lat},${a.lon}`}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -68,7 +68,7 @@ function ActivityItem({ a, day, index, currency }: { a: Activity; day: number; i
                 </a>
               )}
               {a.url && (
-                <a className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground" href={a.url} target="_blank" rel="noopener noreferrer">
+                <a className="-my-2 inline-flex items-center gap-1 py-2.5 text-xs font-medium text-muted-foreground hover:text-foreground" href={a.url} target="_blank" rel="noopener noreferrer">
                   <ExternalLink className="size-3" /> Wikipedia
                 </a>
               )}
@@ -188,11 +188,14 @@ export function ItineraryView({ plan, actions }: { plan: TripPlan; actions?: Rea
             <DayCard key={d.day} d={d} startDate={r.startDate} currency={r.currency} />
           ))}
         </div>
-        <aside className="space-y-6 lg:sticky lg:top-20 lg:self-start">
-          <div className="surface no-print h-[380px] overflow-hidden lg:h-[440px]">
+        {/* On phones the aside "dissolves" so the map can sit above the days and the budget below them. */}
+        <aside className="contents lg:block lg:space-y-6 lg:sticky lg:top-20 lg:self-start">
+          <div className="surface no-print order-first h-[300px] overflow-hidden sm:h-[380px] lg:order-none lg:h-[440px]">
             <TripMap days={plan.days} activeDay={activeDay} center={[plan.destination.lat, plan.destination.lon]} />
           </div>
-          <BudgetCard plan={plan} />
+          <div className="order-last lg:order-none">
+            <BudgetCard plan={plan} />
+          </div>
         </aside>
       </div>
 

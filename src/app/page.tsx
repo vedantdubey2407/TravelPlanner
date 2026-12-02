@@ -83,9 +83,9 @@ export default function Home() {
                 minLength={2}
                 placeholder="Where do you want to go?"
                 aria-label="Destination"
-                className="h-12 flex-1 rounded-xl border bg-card px-4 text-base shadow-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                className="h-12 w-full min-w-0 shrink-0 rounded-xl border bg-card px-4 text-base shadow-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 sm:flex-1"
               />
-              <select name="days" defaultValue="3" aria-label="Days" className="h-12 rounded-xl border bg-card px-3 shadow-sm">
+              <select name="days" defaultValue="3" aria-label="Days" className="h-12 w-full shrink-0 rounded-xl border bg-card px-3 text-base shadow-sm sm:w-auto">
                 {[1, 2, 3, 4, 5, 7, 10].map((d) => (
                   <option key={d} value={d}>
                     {d} {d === 1 ? "day" : "days"}
