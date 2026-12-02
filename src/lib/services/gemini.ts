@@ -86,39 +86,97 @@ export function toGeminiSchema(node: unknown): unknown {
  * Ask Gemini for JSON matching `schema`, then validate it with zod.
  * If the API rejects the schema we retry once with plain JSON mode.
  */
+const SIMPLE_KEYS = new Set(["type", "properties", "required", "items", "enum"]);
+
+/** Bare-bones version of a schema (types and structure only) for models that reject constraints. */
+export function simplifySchema(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(simplifySchema);
+  if (!node || typeof node !== "object") return node;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node)) {
+    if (!SIMPLE_KEYS.has(k)) continue;
+    out[k] = k === "properties" ? Object.fromEntries(Object.entries(v as object).map(([pk, pv]) => [pk, simplifySchema(pv)])) : simplifySchema(v);
+  }
+  return out;
+}
+
+/** Models sometimes wrap the answer ({"plan": {...}}) — unwrap a single-key object if that matches. */
+export function unwrapJson<T extends z.ZodType>(json: unknown, schema: T): unknown {
+  if (schema.safeParse(json).success) return json;
+  if (json && typeof json === "object" && !Array.isArray(json)) {
+    const values = Object.values(json);
+    if (values.length === 1 && values[0] && typeof values[0] === "object" && schema.safeParse(values[0]).success) return values[0];
+  }
+  return json;
+}
+
+function shortError(err: unknown) {
+  const e = err as { status?: number; message?: string };
+  return `${e.status ?? ""} ${(e.message ?? String(err)).replace(/AIza[0-9A-Za-z_-]{20,}/g, "AIza…")}`.trim().slice(0, 200);
+}
+
+/**
+ * Ask Gemini for JSON matching `schema`, then validate it with zod. Some models reject parts
+ * of a JSON Schema, so this tries (1) the full schema, (2) a simplified schema, (3) plain JSON
+ * mode with the schema written into the prompt. Every attempt is validated.
+ */
 export async function generateJson<T extends z.ZodType>(opts: {
   schema: T;
   system: string;
   prompt: string;
   timeoutMs?: number;
 }): Promise<z.infer<T>> {
-  const jsonSchema = toGeminiSchema(z.toJSONSchema(opts.schema));
-  const call = (withSchema: boolean) =>
-    withModel((model) => ai().models.generateContent({
-      model,
-      contents: opts.prompt,
-      config: {
-        systemInstruction: opts.system,
-        responseMimeType: "application/json",
-        ...(withSchema ? { responseJsonSchema: jsonSchema } : {}),
-        temperature: 0.6,
-        abortSignal: AbortSignal.timeout(opts.timeoutMs ?? 60_000),
-        ...thinking(model),
-      },
-    }));
+  const full = toGeminiSchema(z.toJSONSchema(opts.schema));
+  const simple = simplifySchema(full);
+  const attempts: { label: string; schema?: unknown; prompt: string }[] = [
+    { label: "schema", schema: full, prompt: opts.prompt },
+    { label: "simple-schema", schema: simple, prompt: opts.prompt },
+    {
+      label: "prompt-schema",
+      prompt: `${opts.prompt}\n\nRespond with ONLY a JSON object (no wrapper key, no markdown) that follows this JSON Schema exactly:\n${JSON.stringify(simple)}`,
+    },
+  ];
 
-  let res;
-  try {
-    res = await call(true);
-  } catch (err) {
-    const status = (err as { status?: number }).status;
-    if (status !== 400) throw err;
-    res = await call(false);
+  const notes: string[] = [];
+  for (const attempt of attempts) {
+    let text: string;
+    try {
+      const res = await withModel((model) =>
+        ai().models.generateContent({
+          model,
+          contents: attempt.prompt,
+          config: {
+            systemInstruction: opts.system,
+            responseMimeType: "application/json",
+            ...(attempt.schema ? { responseJsonSchema: attempt.schema } : {}),
+            temperature: 0.6,
+            abortSignal: AbortSignal.timeout(opts.timeoutMs ?? 60_000),
+            ...thinking(model),
+          },
+        }),
+      );
+      text = res.text ?? "";
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      notes.push(`${attempt.label}: ${shortError(err)}`);
+      if (status === 400) continue; // request rejected (usually the schema) → try the next form
+      throw new Error(notes.join(" | "));
+    }
+
+    try {
+      const json = unwrapJson(JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")), opts.schema);
+      const parsed = opts.schema.safeParse(json);
+      if (parsed.success) {
+        if (notes.length) console.warn("[gemini] structured output needed a fallback:", notes.join(" | "));
+        return parsed.data;
+      }
+      const keys = json && typeof json === "object" ? Object.keys(json).slice(0, 8).join(",") : typeof json;
+      notes.push(`${attempt.label}: output didn't match (${parsed.error.issues.slice(0, 2).map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}; top-level keys: ${keys})`);
+    } catch (err) {
+      notes.push(`${attempt.label}: invalid JSON (${shortError(err)})`);
+    }
   }
-
-  const text = res.text ?? "";
-  const json = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, ""));
-  return opts.schema.parse(json);
+  throw new Error(notes.join(" | "));
 }
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
