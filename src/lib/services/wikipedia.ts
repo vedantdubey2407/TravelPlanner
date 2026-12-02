@@ -1,0 +1,160 @@
+import "server-only";
+import { fetchJson, settle } from "../http";
+import type { Destination, Place } from "../planner/schema";
+import { bboxDiagonalKm } from "../planner/geo";
+import { rankPlaces, type RawWikiPlace } from "./places-scoring";
+
+const API = "https://en.wikipedia.org/w/api.php";
+
+type WikiPage = {
+  pageid: number;
+  title: string;
+  description?: string;
+  coordinates?: { lat: number; lon: number }[];
+  thumbnail?: { source: string };
+  fullurl?: string;
+  pageviews?: Record<string, number | null>;
+  pageprops?: { disambiguation?: string };
+  extract?: string;
+};
+
+type QueryResponse = { query?: { pages?: WikiPage[] } };
+
+const COMMON_PROPS = {
+  action: "query",
+  format: "json",
+  formatversion: "2",
+  prop: "coordinates|pageimages|description|info|pageviews|pageprops",
+  piprop: "thumbnail",
+  pithumbsize: "640",
+  inprop: "url",
+  ppprop: "disambiguation",
+  pvipdays: "30",
+  colimit: "max",
+  origin: "*",
+};
+
+function toRaw(pages: WikiPage[] = []): RawWikiPlace[] {
+  return pages
+    .filter((p) => p.coordinates?.length && !p.pageprops?.disambiguation)
+    .map((p) => ({
+      pageid: p.pageid,
+      title: p.title,
+      description: p.description,
+      lat: p.coordinates![0].lat,
+      lon: p.coordinates![0].lon,
+      image: p.thumbnail?.source,
+      url: p.fullurl,
+      views: Object.values(p.pageviews ?? {}).reduce<number>((s, v) => s + (v ?? 0), 0),
+    }));
+}
+
+async function geosearch(lat: number, lon: number, radius = 10000): Promise<RawWikiPlace[]> {
+  const params = new URLSearchParams({
+    ...COMMON_PROPS,
+    generator: "geosearch",
+    ggscoord: `${lat}|${lon}`,
+    ggsradius: String(radius),
+    ggslimit: "80",
+  });
+  const data = await fetchJson<QueryResponse>(`${API}?${params}`);
+  return toRaw(data.query?.pages);
+}
+
+async function textSearch(query: string): Promise<RawWikiPlace[]> {
+  const params = new URLSearchParams({
+    ...COMMON_PROPS,
+    generator: "search",
+    gsrsearch: query,
+    gsrlimit: "50",
+    gsrnamespace: "0",
+  });
+  const data = await fetchJson<QueryResponse>(`${API}?${params}`);
+  return toRaw(data.query?.pages);
+}
+
+function insideBbox(p: RawWikiPlace, bbox: [number, number, number, number], marginDeg = 0.1) {
+  const [s, n, w, e] = bbox;
+  return p.lat >= s - marginDeg && p.lat <= n + marginDeg && p.lon >= w - marginDeg && p.lon <= e + marginDeg;
+}
+
+/**
+ * Find notable, photogenic places for a destination.
+ *  - Cities: Wikipedia geosearch around the centre (+ a keyword search).
+ *  - Large regions (states, countries): keyword search constrained to the bounding box,
+ *    because a 10 km radius around a state's centroid is meaningless.
+ */
+export async function findPlaces(dest: Destination, interests: string[] = []): Promise<Place[]> {
+  const big = dest.bbox ? bboxDiagonalKm(dest.bbox) > 60 : false;
+  const keywords = "fort OR palace OR temple OR museum OR lake OR park OR beach OR monument OR market";
+
+  const batches = await Promise.all([
+    big ? Promise.resolve([]) : settle(geosearch(dest.lat, dest.lon), [], "wiki geosearch"),
+    settle(textSearch(`${dest.name} ${keywords}`), [], "wiki search"),
+    big ? settle(textSearch(`tourist attractions in ${dest.name}`), [], "wiki search") : Promise.resolve([]),
+  ]);
+
+  let raw = batches.flat();
+  if (dest.bbox) raw = raw.filter((p) => insideBbox(p, dest.bbox!, big ? 0.1 : 0.05));
+
+  const ranked = rankPlaces(raw, interests, 40);
+  const extracts = await settle(getExtracts(ranked.slice(0, 30).map((p) => p.title)), {}, "wiki extracts");
+
+  const suffix = new RegExp(`,\\s*${dest.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
+  return ranked.map((p) => ({
+    id: String(p.pageid),
+    name: p.title.replace(/\s*\([^)]*\)$/, "").replace(suffix, ""),
+    lat: p.lat,
+    lon: p.lon,
+    description: p.description,
+    extract: extracts[p.title],
+    image: p.image,
+    url: p.url,
+    category: p.category,
+    score: Math.round(p.score * 10) / 10,
+  }));
+}
+
+/** Short plain-text intros for up to N titles (API caps extracts at 20 per call). */
+async function getExtracts(titles: string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (let i = 0; i < titles.length; i += 20) {
+    const params = new URLSearchParams({
+      action: "query",
+      format: "json",
+      formatversion: "2",
+      prop: "extracts",
+      exintro: "1",
+      explaintext: "1",
+      exsentences: "2",
+      exlimit: "20",
+      titles: titles.slice(i, i + 20).join("|"),
+      origin: "*",
+    });
+    const data = await fetchJson<QueryResponse>(`${API}?${params}`);
+    for (const p of data.query?.pages ?? []) if (p.extract) out[p.title] = p.extract.trim();
+  }
+  return out;
+}
+
+type Summary = {
+  type?: string;
+  title: string;
+  extract?: string;
+  thumbnail?: { source: string };
+  originalimage?: { source: string };
+  content_urls?: { desktop?: { page?: string } };
+};
+
+/** Lead paragraph + hero image for a destination. */
+export async function getSummary(title: string) {
+  const s = await fetchJson<Summary>(
+    `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`,
+  );
+  if (s.type === "disambiguation") return null;
+  return {
+    summary: s.extract,
+    image: s.originalimage?.source ?? s.thumbnail?.source,
+    url: s.content_urls?.desktop?.page,
+  };
+}

@@ -1,44 +1,36 @@
-// src/lib/cache.ts
+/** Tiny in-memory TTL + LRU cache. Good enough for a single server instance. */
+export class TTLCache<V> {
+  private store = new Map<string, { value: V; expires: number }>();
 
-/**
- * Simple in-memory cache using a Map.
- * Not persisted across server restarts (for local / dev use only).
- */
+  constructor(
+    private maxEntries = 200,
+    private ttlMs = 1000 * 60 * 60,
+  ) {}
 
-type CacheItem = {
-  data: any;
-  expiresAt: number;
-};
-
-const cache = new Map<string, CacheItem>();
-
-/**
- * Get cached value by key.
- */
-export function cacheGet(key: string): any | null {
-  const item = cache.get(key);
-  if (!item) return null;
-
-  // If expired, remove it
-  if (Date.now() > item.expiresAt) {
-    cache.delete(key);
-    return null;
+  get(key: string): V | undefined {
+    const hit = this.store.get(key);
+    if (!hit) return undefined;
+    if (hit.expires < Date.now()) {
+      this.store.delete(key);
+      return undefined;
+    }
+    // refresh LRU position
+    this.store.delete(key);
+    this.store.set(key, hit);
+    return hit.value;
   }
 
-  return item.data;
-}
+  set(key: string, value: V) {
+    if (this.store.has(key)) this.store.delete(key);
+    this.store.set(key, { value, expires: Date.now() + this.ttlMs });
+    while (this.store.size > this.maxEntries) {
+      const oldest = this.store.keys().next().value;
+      if (oldest === undefined) break;
+      this.store.delete(oldest);
+    }
+  }
 
-/**
- * Set cache value with a TTL (in seconds).
- */
-export function cacheSet(key: string, data: any, ttlSeconds: number = 3600): void {
-  const expiresAt = Date.now() + ttlSeconds * 1000;
-  cache.set(key, { data, expiresAt });
-}
-
-/**
- * Clear entire cache (optional helper)
- */
-export function cacheClear(): void {
-  cache.clear();
+  get size() {
+    return this.store.size;
+  }
 }

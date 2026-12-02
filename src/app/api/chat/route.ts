@@ -1,93 +1,47 @@
 import { NextResponse } from "next/server";
-import { classifyIntent } from "@/lib/nlp/intent";
-import { extractDestination } from "@/lib/nlp/ner";
-import { rewriteResponse } from "@/lib/nlp/rewrite";
-import { getDestinationData } from "@/app/api/destination/shared";
+import { z } from "zod";
+import { features } from "@/lib/env";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { streamChat } from "@/lib/services/gemini";
 
-function formatData(data: any, intent: string) {
-  if (!data) return "No travel information found.";
+export const maxDuration = 60;
 
-  let result = "";
+const chatSchema = z.object({
+  messages: z
+    .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1).max(4000) }))
+    .min(1)
+    .max(30),
+  context: z.string().max(6000).optional(),
+});
 
-  if (intent === "hotels" && data.hotels?.length) {
-    result += `🏨 Popular Hotels:\n`;
-    data.hotels.slice(0, 6).forEach((h: any, i: number) => {
-      result += `${i + 1}. ${h.name} — ⭐ ${h.rating ?? "N/A"}\n`;
-    });
-  }
-
-  if ((intent === "attractions" || intent === "trip_plan") && data.spots?.length) {
-    result += `🌍 Top Places to Visit:\n`;
-    data.spots.slice(0, 6).forEach((p: any, i: number) => {
-      result += `${i + 1}. ${p.name} — ${p.info ?? p.description ?? ""}\n`;
-    });
-  }
-
-  if (intent === "food" && data.food?.length) {
-    result += `🍽️ Local Foods to Try:\n`;
-    data.food.slice(0, 6).forEach((f: any, i: number) => {
-      result += `${i + 1}. ${f.name} — ${f.info}\n`;
-    });
-  }
-
-  if (intent === "general_info" && data.culture?.length) {
-    result += `🎭 Cultural Highlights:\n`;
-    data.culture.slice(0, 6).forEach((c: any, i: number) => {
-      result += `${i + 1}. ${c.name} — ${c.info}\n`;
-    });
-  }
-
-  return result.trim();
-}
+const SYSTEM = `You are Wayfarer, the friendly travel assistant inside TravelPlanner.
+Give concise, practical, specific answers (use short markdown lists when helpful).
+You help with destinations, itineraries, local food, transport, budgets, visas-in-general, safety and packing.
+If you are unsure about something time-sensitive (prices, rules, opening hours), say so and suggest checking an official source.
+Politely steer off-topic requests back to travel.`;
 
 export async function POST(req: Request) {
-  const { message, lastDestination } = await req.json();
+  const parsed = chatSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "Invalid message." }, { status: 400 });
 
-  // Detect what user is asking
-  const intent = await classifyIntent(message);
-
-  // ✅ Proper destination extraction (with await)
-  let destination = await extractDestination(message);
-
-  // If not found in message, use memory
-  if (!destination) destination = lastDestination;
-
-  // Still no destination → ask user
-  if (!destination) {
-    return NextResponse.json({
-      reply: "Tell me which place you're asking about 😊🌍",
-    });
+  if (!features.ai) {
+    return new Response(
+      "The AI assistant isn't switched on yet. Add a free `GEMINI_API_KEY` to `.env.local` (get one at aistudio.google.com) and restart the server. The trip planner itself works without it!",
+      { headers: { "Content-Type": "text/plain; charset=utf-8" } },
+    );
   }
 
-  // ✅ Normalize text safely
-  destination = destination.charAt(0).toUpperCase() + destination.slice(1).toLowerCase();
+  const limit = rateLimit(`chat:${clientIp(req)}`, 30, 10 * 60 * 1000);
+  if (!limit.ok) return NextResponse.json({ error: `Slow down a little — try again in ${limit.retryAfter}s.` }, { status: 429 });
 
-  // Fetch travel info (spots / hotels / culture / food)
-  const data = await getDestinationData(destination);
+  const { messages, context } = parsed.data;
+  const system = context ? `${SYSTEM}\n\nThe user is currently looking at this trip plan:\n${context}` : SYSTEM;
 
-  if (!data) {
-    return NextResponse.json({
-      reply: `Hmm, I couldn't find much info on **${destination}** 🤔 Try another city.`,
-      destination,
-    });
+  try {
+    const stream = await streamChat(system, messages);
+    return new Response(stream, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+  } catch (err) {
+    console.error("[api/chat]", err);
+    return NextResponse.json({ error: "The assistant is unavailable right now." }, { status: 502 });
   }
-
-  // Select specific content based on intent
-  const formatted = formatData(data, intent);
-
-  // Rewrite nicely using Flan-T5
-  const friendlyResponse = await rewriteResponse(`
-You are a warm and friendly travel guide.
-Keep answers short, clear, cheerful and helpful.
-
-Destination: ${destination}
-
-Information:
-${formatted}
-  `);
-
-  return NextResponse.json({
-    reply: friendlyResponse,
-    destination, // ✅ persists for next question
-  });
 }

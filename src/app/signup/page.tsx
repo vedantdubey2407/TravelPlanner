@@ -1,11 +1,13 @@
-"use client";
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { AuthForm } from "@/components/auth-form";
 
-import { SignUpForm } from "@/app/components/AuthForms";
+export const metadata: Metadata = { title: "Create account" };
 
-export default function SignUpPage() {
+export default function Page() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-white px-4">
-      <SignUpForm />
-    </div>
+    <Suspense>
+      <AuthForm mode="signup" />
+    </Suspense>
   );
 }

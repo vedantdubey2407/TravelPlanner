@@ -1,0 +1,127 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockResponse } from "@/tests/mock-apis";
+import type { PlanRequest } from "./schema";
+
+const generateContent = vi.fn();
+vi.mock("@google/genai", () => ({
+  GoogleGenAI: class {
+    models = { generateContent, generateContentStream: vi.fn() };
+  },
+}));
+
+function installFetchMock() {
+  const calls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      calls.push(url);
+      const body = mockResponse(url);
+      return body ? new Response(JSON.stringify(body), { status: 200 }) : new Response("nope", { status: 404 });
+    }),
+  );
+  return calls;
+}
+
+async function load(geminiKey?: string) {
+  vi.resetModules();
+  if (geminiKey) vi.stubEnv("GEMINI_API_KEY", geminiKey);
+  else vi.stubEnv("GEMINI_API_KEY", "");
+  return import("./generate");
+}
+
+const req: PlanRequest = { destination: "Jaipur", days: 3, travelers: 2, budget: "moderate", pace: "balanced", interests: ["history"], currency: "INR" };
+
+beforeEach(() => generateContent.mockReset());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("generatePlan (no AI key)", () => {
+  it("builds a full plan from public data", async () => {
+    const calls = installFetchMock();
+    const { generatePlan } = await load();
+    const plan = await generatePlan({ ...req });
+
+    expect(plan.source).toBe("fallback");
+    expect(plan.destination).toMatchObject({ name: "Jaipur", country: "India", image: "https://upload.wikimedia.org/jaipur.jpg" });
+    expect(plan.days).toHaveLength(3);
+    expect(plan.weather?.days).toHaveLength(3);
+    // railway station must have been filtered out
+    expect(plan.places.find((p) => /railway/i.test(p.name))).toBeUndefined();
+    // every place-based activity is mapped
+    const mapped = plan.days.flatMap((d) => d.activities).filter((a) => a.placeName);
+    expect(mapped.length).toBeGreaterThan(5);
+    expect(mapped.every((a) => a.lat != null && a.lon != null)).toBe(true);
+    expect(plan.overview).toMatch(/Pink City/);
+    expect(calls.some((c) => c.includes("nominatim"))).toBe(true);
+  });
+
+  it("returns a friendly 404 when the destination is unknown", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { status: 200 })));
+    const { generatePlan, PlanError } = await load();
+    await expect(generatePlan({ ...req, destination: "Qwxzyplace" })).rejects.toBeInstanceOf(PlanError);
+  });
+
+  it("survives every external API being down", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down"); }));
+    const { generatePlan } = await load();
+    await expect(generatePlan({ ...req, destination: "Anywhere" })).rejects.toThrow(/couldn't find/i);
+  });
+});
+
+describe("generatePlan (with Gemini)", () => {
+  it("uses the AI plan, normalises days and enriches with real coordinates", async () => {
+    installFetchMock();
+    generateContent.mockResolvedValue({
+      text: JSON.stringify({
+        overview: "A royal three days.",
+        bestTimeToVisit: "October to March",
+        days: [
+          { day: 1, title: "Pink City core", activities: [{ slot: "morning", title: "Hawa Mahal at sunrise", description: "Iconic facade.", placeName: "Hawa Mahal", cost: 50 }] },
+          { day: 2, title: "Amer", activities: [{ slot: "morning", title: "Amer Fort", description: "Hilltop fort.", placeName: "Amer Fort", cost: 100 }] },
+        ],
+        budget: { accommodation: 8000, food: 6000, activities: 2000, transport: 2000 },
+        stay: [{ area: "C-Scheme", why: "Central" }],
+        food: [{ dish: "Dal baati churma", description: "Rajasthani classic" }],
+        tips: ["Carry cash"],
+        packing: ["Hat"],
+      }),
+    });
+    const { generatePlan } = await load("test-key");
+    const plan = await generatePlan({ ...req, destination: "Jaipur AI" });
+
+    expect(generateContent).toHaveBeenCalledOnce();
+    const call = generateContent.mock.calls[0][0];
+    expect(call.config.responseMimeType).toBe("application/json");
+    expect(call.contents).toContain("Hawa Mahal");
+    expect(plan.source).toBe("ai");
+    expect(plan.days).toHaveLength(3); // padded from 2
+    expect(plan.days[0].activities[0]).toMatchObject({ lat: 26.9239, lon: 75.8267 });
+    expect(plan.stay[0].area).toBe("C-Scheme");
+  });
+
+  it("falls back gracefully when the model returns garbage", async () => {
+    installFetchMock();
+    generateContent.mockResolvedValue({ text: "{not json" });
+    const { generatePlan } = await load("test-key");
+    const plan = await generatePlan({ ...req, destination: "Jaipur garbage" });
+    expect(plan.source).toBe("fallback");
+    expect(plan.days).toHaveLength(3);
+  });
+
+  it("retries without a schema when the API rejects it", async () => {
+    installFetchMock();
+    generateContent
+      .mockRejectedValueOnce(Object.assign(new Error("bad schema"), { status: 400 }))
+      .mockResolvedValueOnce({
+        text: JSON.stringify({ overview: "ok", days: [{ day: 1, title: "t", activities: [{ slot: "morning", title: "a", description: "b" }] }], budget: { accommodation: 1, food: 1, activities: 1, transport: 1 } }),
+      });
+    const { generatePlan } = await load("test-key");
+    const plan = await generatePlan({ ...req, days: 1, destination: "Jaipur retry" });
+    expect(generateContent).toHaveBeenCalledTimes(2);
+    expect(generateContent.mock.calls[1][0].config.responseJsonSchema).toBeUndefined();
+    expect(plan.source).toBe("ai");
+  });
+});
