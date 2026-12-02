@@ -50,10 +50,14 @@ export function estimateBudget(req: PlanRequest) {
   };
 }
 
-function firstSentences(text: string | undefined, n = 2) {
+/**
+ * First `n` sentences. Splits only on ". " followed by a capital letter, and never after a
+ * single initial ("B. M. Birla") — so decimals like "3.1 million" and abbreviations survive.
+ */
+export function firstSentences(text: string | undefined, n = 2) {
   if (!text) return "";
-  const parts = text.match(/[^.!?]+[.!?]+(\s|$)/g) ?? [text];
-  return parts.slice(0, n).join("").trim();
+  const parts = text.trim().split(/(?<=(?<!\b[A-Z])[.!?])\s+(?=["'(\[]?[A-Z])/);
+  return parts.slice(0, n).join(" ").trim();
 }
 
 function activityFromPlace(p: Place, slot: Activity["slot"], req: PlanRequest, perDay: number): Activity {

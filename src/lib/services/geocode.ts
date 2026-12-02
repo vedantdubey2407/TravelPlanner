@@ -8,7 +8,7 @@ type NominatimResult = {
   name?: string;
   display_name: string;
   boundingbox?: [string, string, string, string];
-  address?: { country?: string };
+  address?: { country?: string; state?: string; county?: string };
   extratags?: Record<string, string>;
 };
 
@@ -41,13 +41,20 @@ async function geocodeNominatim(query: string): Promise<(Destination & { wikiTit
 
   return {
     name: hit.name || query,
-    displayName: hit.display_name,
+    displayName: shortName(hit.name || query, hit.address) ?? hit.display_name,
     country: hit.address?.country,
     lat: Number(hit.lat),
     lon: Number(hit.lon),
     bbox: hit.boundingbox ? (hit.boundingbox.map(Number) as [number, number, number, number]) : undefined,
     wikiTitle,
   };
+}
+
+/** "Jaipur, Rajasthan, India" instead of every administrative level and the postcode. */
+function shortName(name: string, address?: NominatimResult["address"]) {
+  if (!address?.country) return null;
+  const parts = [name, address.state, address.country].filter((p, i, a): p is string => !!p && a.indexOf(p) === i);
+  return parts.join(", ");
 }
 
 type PhotonFeature = {

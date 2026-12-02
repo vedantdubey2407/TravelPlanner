@@ -10,9 +10,9 @@ export function mockResponse(url: string): unknown | null {
         lat: "26.9154576",
         lon: "75.8189817",
         name: "Jaipur",
-        display_name: "Jaipur, Rajasthan, India",
+        display_name: "Jaipur, Jaipur Municipal Corporation, Jaipur Tehsil, Jaipur, Rajasthan, 302001, India",
         boundingbox: ["26.77", "27.03", "75.65", "75.95"],
-        address: { country: "India" },
+        address: { country: "India", state: "Rajasthan" },
         extratags: { wikipedia: "en:Jaipur" },
       },
     ];

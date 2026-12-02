@@ -31,3 +31,18 @@ describe("places scoring", () => {
     expect(ranked[0].title).toBe("Baga Beach");
   });
 });
+
+describe("density boost for regions", () => {
+  it("prefers places in a hub over isolated ones of similar quality", () => {
+    const hub = [
+      p("Baga Beach", { lat: 15.55, lon: 73.75, views: 5000, image: "x" }),
+      p("Calangute Beach", { lat: 15.54, lon: 73.76, views: 5000, image: "x" }),
+      p("Anjuna Beach", { lat: 15.58, lon: 73.74, views: 5000, image: "x" }),
+    ];
+    const isolated = p("Remote Waterfall", { lat: 15.0, lon: 74.3, views: 6000, image: "x" });
+    const ranked = rankPlaces([isolated, ...hub], [], 10, 20);
+    expect(ranked[ranked.length - 1].title).toBe("Remote Waterfall");
+    // without the boost the more-viewed isolated place wins
+    expect(rankPlaces([isolated, ...hub])[0].title).toBe("Remote Waterfall");
+  });
+});
