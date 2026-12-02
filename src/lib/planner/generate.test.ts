@@ -45,7 +45,7 @@ describe("generatePlan (no AI key)", () => {
     const plan = await generatePlan({ ...req });
 
     expect(plan.source).toBe("fallback");
-    expect(plan.destination).toMatchObject({ name: "Jaipur", country: "India", image: "https://upload.wikimedia.org/jaipur.jpg" });
+    expect(plan.destination).toMatchObject({ name: "Jaipur", displayName: "Jaipur, Rajasthan, India", country: "India", image: "https://upload.wikimedia.org/jaipur.jpg" });
     expect(plan.days).toHaveLength(3);
     expect(plan.weather?.days).toHaveLength(3);
     // railway station must have been filtered out

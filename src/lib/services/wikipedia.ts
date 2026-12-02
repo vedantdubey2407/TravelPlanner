@@ -2,7 +2,7 @@ import "server-only";
 import { fetchJson, settle } from "../http";
 import type { Destination, Place } from "../planner/schema";
 import { bboxDiagonalKm } from "../planner/geo";
-import { rankPlaces, type RawWikiPlace } from "./places-scoring";
+import { INTEREST_SEARCH, rankPlaces, type RawWikiPlace } from "./places-scoring";
 
 const API = "https://en.wikipedia.org/w/api.php";
 
@@ -88,16 +88,23 @@ export async function findPlaces(dest: Destination, interests: string[] = []): P
   const big = dest.bbox ? bboxDiagonalKm(dest.bbox) > 60 : false;
   const keywords = "fort OR palace OR temple OR museum OR lake OR park OR beach OR monument OR market";
 
+  const interestQueries = interests
+    .map((i) => INTEREST_SEARCH[i])
+    .filter((q, i, a): q is string => !!q && a.indexOf(q) === i)
+    .slice(0, 3)
+    .map((q) => settle(textSearch(`${dest.name} ${q}`), [], "wiki interest search"));
+
   const batches = await Promise.all([
     big ? Promise.resolve([]) : settle(geosearch(dest.lat, dest.lon), [], "wiki geosearch"),
     settle(textSearch(`${dest.name} ${keywords}`), [], "wiki search"),
     big ? settle(textSearch(`tourist attractions in ${dest.name}`), [], "wiki search") : Promise.resolve([]),
+    ...interestQueries,
   ]);
 
   let raw = batches.flat();
   if (dest.bbox) raw = raw.filter((p) => insideBbox(p, dest.bbox!, big ? 0.1 : 0.05));
 
-  const ranked = rankPlaces(raw, interests, 40);
+  const ranked = rankPlaces(raw, interests, 40, big ? 20 : undefined);
   const extracts = await settle(getExtracts(ranked.slice(0, 30).map((p) => p.title)), {}, "wiki extracts");
 
   const suffix = new RegExp(`,\\s*${dest.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
@@ -126,7 +133,7 @@ async function getExtracts(titles: string[]): Promise<Record<string, string>> {
       prop: "extracts",
       exintro: "1",
       explaintext: "1",
-      exsentences: "2",
+      exsentences: "4",
       exlimit: "20",
       titles: titles.slice(i, i + 20).join("|"),
       origin: "*",

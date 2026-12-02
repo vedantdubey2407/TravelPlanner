@@ -46,3 +46,13 @@ describe("estimateBudget", () => {
     expect(total(estimateBudget({ ...baseRequest, budget: "luxury" }))).toBeGreaterThan(total(estimateBudget({ ...baseRequest, budget: "budget" })));
   });
 });
+
+describe("firstSentences", () => {
+  it("does not split on decimals or initials", async () => {
+    const { firstSentences } = await import("./fallback");
+    const text = "Jaipur is the capital of Rajasthan. As of 2011 it had 3.1 million people. It is pink.";
+    expect(firstSentences(text, 2)).toBe("Jaipur is the capital of Rajasthan. As of 2011 it had 3.1 million people.");
+    expect(firstSentences("It was built by B. M. Birla in 1988. It is white.", 1)).toBe("It was built by B. M. Birla in 1988.");
+    expect(firstSentences("A fort (12.8 mi) from the city. Open daily.", 1)).toBe("A fort (12.8 mi) from the city.");
+  });
+});

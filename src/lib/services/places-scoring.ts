@@ -1,3 +1,5 @@
+import { haversineKm } from "../planner/geo";
+
 /**
  * Pure helpers that turn noisy Wikipedia search results into a ranked list of
  * things a traveller actually wants to see. Kept free of I/O so it is unit-tested.
@@ -64,12 +66,34 @@ export function scorePlace(p: RawWikiPlace, interests: string[] = []) {
   return { category, score };
 }
 
-/** Filter, score, de-duplicate and rank raw Wikipedia places. */
-export function rankPlaces(raw: RawWikiPlace[], interests: string[] = [], limit = 40) {
+/** Search phrases that surface the kind of places each interest is about. */
+export const INTEREST_SEARCH: Record<string, string> = {
+  beaches: "beach",
+  nature: "waterfall OR lake OR national park OR hill",
+  adventure: "trek OR waterfall OR hill OR peak",
+  spiritual: "temple OR church OR mosque OR monastery",
+  history: "fort OR palace OR monument OR ruins",
+  art: "museum OR gallery",
+  shopping: "market OR bazaar",
+  food: "market OR street food",
+  culture: "museum OR temple OR market",
+};
+
+/**
+ * Filter, score, de-duplicate and rank raw Wikipedia places.
+ * `densityKm` (for large regions) boosts places with many other sights nearby, so a
+ * state-level plan concentrates on its tourist hubs instead of scattering across it.
+ */
+export function rankPlaces(raw: RawWikiPlace[], interests: string[] = [], limit = 40, densityKm?: number) {
   const seen = new Set<string>();
-  return raw
-    .filter((p) => !isRejected(p))
-    .map((p) => ({ ...p, ...scorePlace(p, interests) }))
+  const kept = raw.filter((p) => !isRejected(p));
+  return kept
+    .map((p) => {
+      const base = scorePlace(p, interests);
+      if (!densityKm) return { ...p, ...base };
+      const neighbours = kept.filter((q) => q !== p && haversineKm(p, q) <= densityKm).length;
+      return { ...p, ...base, score: base.score + Math.log2(neighbours + 1) * 1.5 };
+    })
     .filter((p) => p.category || (p.views ?? 0) > 3000) // keep unknowns only if popular
     .sort((a, b) => b.score - a.score)
     .filter((p) => {
