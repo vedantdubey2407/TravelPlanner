@@ -59,6 +59,8 @@ npm run dev                  # http://localhost:3000
 
 The database (`local.db`) creates itself on first run.
 
+To check that your Gemini key works, open http://localhost:3000/api/health?check=ai. It shows `"aiCheck": "ok"` or Google's exact error (with any key hidden).
+
 | Variable | Required | Purpose |
 |---|---|---|
 | `NEXTAUTH_SECRET` | in production | Session signing (`openssl rand -base64 32`) |
