@@ -58,6 +58,29 @@ describe("generatePlan (no AI key)", () => {
     expect(calls.some((c) => c.includes("nominatim"))).toBe(true);
   });
 
+  it("falls back to Photon when Nominatim rejects the request", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes("nominatim")) return new Response("blocked", { status: 403 });
+        if (url.includes("photon")) {
+          return new Response(
+            JSON.stringify({
+              features: [{ geometry: { coordinates: [75.82, 26.91] }, properties: { name: "Jaipur", state: "Rajasthan", country: "India", extent: [75.65, 27.03, 75.95, 26.77] } }],
+            }),
+          );
+        }
+        const body = mockResponse(url);
+        return body ? new Response(JSON.stringify(body)) : new Response("nope", { status: 404 });
+      }),
+    );
+    const { generatePlan } = await load();
+    const plan = await generatePlan({ ...req, destination: "Jaipur via photon" });
+    expect(plan.destination).toMatchObject({ name: "Jaipur", displayName: "Jaipur, Rajasthan, India", bbox: [26.77, 27.03, 75.65, 75.95] });
+    expect(plan.days).toHaveLength(3);
+  });
+
   it("returns a friendly 404 when the destination is unknown", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { status: 200 })));
     const { generatePlan, PlanError } = await load();

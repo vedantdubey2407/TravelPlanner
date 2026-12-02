@@ -1,5 +1,5 @@
 import "server-only";
-import { fetchJson } from "../http";
+import { fetchJson, settle } from "../http";
 import type { Destination } from "../planner/schema";
 
 type NominatimResult = {
@@ -17,6 +17,12 @@ type NominatimResult = {
  * OpenStreetMap Nominatim. Returns null when nothing matches.
  */
 export async function geocode(query: string): Promise<(Destination & { wikiTitle?: string }) | null> {
+  // Nominatim is the best source (bounding box + Wikipedia link); Photon is a keyless backup
+  // for when Nominatim rate-limits or rejects the request.
+  return (await settle(geocodeNominatim(query), null, "nominatim")) ?? (await settle(geocodePhoton(query), null, "photon"));
+}
+
+async function geocodeNominatim(query: string): Promise<(Destination & { wikiTitle?: string }) | null> {
   const url = new URL("https://nominatim.openstreetmap.org/search");
   url.search = new URLSearchParams({
     q: query,
@@ -46,8 +52,35 @@ export async function geocode(query: string): Promise<(Destination & { wikiTitle
 
 type PhotonFeature = {
   geometry: { coordinates: [number, number] };
-  properties: { name?: string; state?: string; country?: string; type?: string; osm_value?: string };
+  properties: {
+    name?: string;
+    state?: string;
+    country?: string;
+    type?: string;
+    osm_value?: string;
+    extent?: [number, number, number, number]; // [minLon, maxLat, maxLon, minLat]
+  };
 };
+
+async function geocodePhoton(query: string): Promise<Destination | null> {
+  const url = new URL("https://photon.komoot.io/api/");
+  url.searchParams.set("q", query);
+  url.searchParams.set("limit", "1");
+  url.searchParams.set("lang", "en");
+  const data = await fetchJson<{ features: PhotonFeature[] }>(url.toString(), { timeoutMs: 6000 });
+  const f = data.features?.[0];
+  if (!f?.properties.name) return null;
+  const p = f.properties;
+  const [lon, lat] = f.geometry.coordinates;
+  return {
+    name: p.name!,
+    displayName: [p.name, p.state !== p.name ? p.state : undefined, p.country !== p.name ? p.country : undefined].filter(Boolean).join(", "),
+    country: p.country,
+    lat,
+    lon,
+    bbox: p.extent ? [p.extent[3], p.extent[1], p.extent[0], p.extent[2]] : undefined,
+  };
+}
 
 export type Suggestion = { label: string; name: string; detail: string; lat: number; lon: number };
 
