@@ -28,7 +28,7 @@ export function mockResponse(url: string): unknown | null {
       content_urls: { desktop: { page: "https://en.wikipedia.org/wiki/Jaipur" } },
     };
   }
-  if (u.host === "en.wikipedia.org" && u.searchParams.get("prop") === "extracts") {
+  if (u.host === "en.wikipedia.org" && u.searchParams.get("prop")?.startsWith("extracts")) {
     const titles = (u.searchParams.get("titles") ?? "").split("|");
     return { query: { pages: titles.map((title) => ({ title, extract: `${title} is a famous landmark. It draws many visitors.` })) } };
   }

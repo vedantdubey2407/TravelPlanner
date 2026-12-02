@@ -51,3 +51,30 @@ describe("clusterIntoDays", () => {
     expect(clusterIntoDays([], 2, 3)).toEqual([[], []]);
   });
 });
+
+describe("compactDays", () => {
+  const P = (id: string, lat: number, lon: number) => ({ id, lat, lon });
+  // Kerala-like: best places alternate between areas ~150-350 km apart
+  const scattered = [
+    P("north-1", 11.6, 76.1), P("south-1", 8.5, 76.95), P("central-1", 9.95, 76.25),
+    P("north-2", 11.65, 76.05), P("central-2", 9.97, 76.28), P("north-3", 11.55, 76.15),
+    P("central-3", 9.9, 76.3), P("south-2", 8.4, 77.0), P("central-4", 9.6, 76.35),
+  ];
+  it("keeps every day inside one area", async () => {
+    const { compactDays, spreadKm } = await import("./geo");
+    const days = compactDays(scattered, 2, 3, 40);
+    expect(days).toHaveLength(2);
+    for (const d of days) {
+      expect(d).toHaveLength(3);
+      expect(spreadKm(d)).toBeLessThan(80);
+    }
+    expect(days[0].map((p) => p.id).sort()).toEqual(["north-1", "north-2", "north-3"]);
+  });
+  it("still returns every day when places are isolated", async () => {
+    const { compactDays } = await import("./geo");
+    const far = [P("a", 8, 76), P("b", 10, 76), P("c", 12, 76)];
+    const days = compactDays(far, 1, 3, 40);
+    expect(days).toHaveLength(1);
+    expect(days[0]).toHaveLength(3);
+  });
+});
