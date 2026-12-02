@@ -146,7 +146,10 @@ describe("generatePlan (with Gemini)", () => {
     const { generatePlan } = await load("test-key");
     const plan = await generatePlan({ ...req, days: 1, destination: "Jaipur retry" });
     expect(generateContent).toHaveBeenCalledTimes(2);
-    expect(generateContent.mock.calls[1][0].config.responseJsonSchema).toBeUndefined();
+    // second attempt: same request with a simplified schema (no min/max constraints)
+    const simple = JSON.stringify(generateContent.mock.calls[1][0].config.responseJsonSchema);
+    expect(simple).toContain('"days"');
+    expect(simple).not.toContain("minItems");
     expect(plan.source).toBe("ai");
   });
 });
@@ -168,5 +171,43 @@ describe("Gemini model fallback", () => {
 
     await generatePlan({ ...req, days: 1, destination: "Jaipur model B" });
     expect(generateContent.mock.calls[2][0].model).toBe("gemini-3.5-flash"); // remembered
+  });
+});
+
+describe("Gemini structured output repair", () => {
+  const planJson = {
+    overview: "ok",
+    days: [{ day: 1, title: "t", activities: [{ slot: "morning", title: "a", description: "b" }] }],
+    budget: { accommodation: 1, food: 1, activities: 1, transport: 1 },
+  };
+
+  it("unwraps a single wrapper key", async () => {
+    installFetchMock();
+    generateContent.mockResolvedValue({ text: JSON.stringify({ itinerary: planJson }) });
+    const { generatePlan } = await load("test-key");
+    const plan = await generatePlan({ ...req, days: 1, destination: "Jaipur wrapped" });
+    expect(plan.source).toBe("ai");
+  });
+
+  it("falls through to a schema-in-prompt attempt when both schemas are rejected", async () => {
+    installFetchMock();
+    const bad = () => Object.assign(new Error("Invalid JSON payload: unknown field"), { status: 400 });
+    generateContent.mockRejectedValueOnce(bad()).mockRejectedValueOnce(bad()).mockResolvedValueOnce({ text: JSON.stringify(planJson) });
+    const { generatePlan } = await load("test-key");
+    const plan = await generatePlan({ ...req, days: 1, destination: "Jaipur prompt schema" });
+    expect(plan.source).toBe("ai");
+    const third = generateContent.mock.calls[2][0];
+    expect(third.config.responseJsonSchema).toBeUndefined();
+    expect(third.contents).toContain("JSON Schema");
+  });
+
+  it("reports every attempt when all fail", async () => {
+    installFetchMock();
+    generateContent.mockResolvedValue({ text: JSON.stringify({ overview: "only this" }) });
+    const { generatePlan } = await load("test-key");
+    const plan = (await generatePlan({ ...req, days: 1, destination: "Jaipur all fail" })) as { aiError?: string; source: string };
+    expect(plan.source).toBe("fallback");
+    expect(plan.aiError).toMatch(/schema: output didn't match.*simple-schema.*prompt-schema/);
+    expect(plan.aiError).toMatch(/top-level keys: overview/);
   });
 });
