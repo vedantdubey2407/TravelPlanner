@@ -16,7 +16,12 @@ export async function GET(req: Request) {
   const base = {
     ok: true,
     ai: features.ai ? currentModel() : false,
-    database: env.databaseUrl.startsWith("file:") ? "local-sqlite" : "remote-libsql",
+    database: env.databaseIsTemporary ? "temporary (/tmp)" : env.databaseUrl.startsWith("file:") ? "local-sqlite" : "remote-libsql",
+    warnings: [
+      env.authSecretMissing && "NEXTAUTH_SECRET is not set: sign-in will not work",
+      env.databaseIsTemporary && "No DATABASE_URL / TURSO_DATABASE_URL: accounts and saved trips are temporary",
+      !features.ai && "No GEMINI_API_KEY: AI plans and chat are off (the planner still works)",
+    ].filter(Boolean),
   };
   if (new URL(req.url).searchParams.get("check") !== "ai") return NextResponse.json(base);
 
