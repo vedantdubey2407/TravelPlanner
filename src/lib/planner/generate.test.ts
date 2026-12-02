@@ -148,3 +148,23 @@ describe("generatePlan (with Gemini)", () => {
     expect(plan.source).toBe("ai");
   });
 });
+
+describe("Gemini model fallback", () => {
+  it("skips retired models and remembers the one that works", async () => {
+    installFetchMock();
+    const ok = {
+      text: JSON.stringify({ overview: "ok", days: [{ day: 1, title: "t", activities: [{ slot: "morning", title: "a", description: "b" }] }], budget: { accommodation: 1, food: 1, activities: 1, transport: 1 } }),
+    };
+    generateContent
+      .mockRejectedValueOnce(Object.assign(new Error("This model models/gemini-3.5-flash-lite is no longer available to new users"), { status: 404 }))
+      .mockResolvedValueOnce(ok)
+      .mockResolvedValueOnce(ok);
+    const { generatePlan } = await load("test-key");
+    const first = await generatePlan({ ...req, days: 1, destination: "Jaipur model A" });
+    expect(first.source).toBe("ai");
+    expect(generateContent.mock.calls.map((c) => c[0].model)).toEqual(["gemini-3.5-flash-lite", "gemini-3.5-flash"]);
+
+    await generatePlan({ ...req, days: 1, destination: "Jaipur model B" });
+    expect(generateContent.mock.calls[2][0].model).toBe("gemini-3.5-flash"); // remembered
+  });
+});
