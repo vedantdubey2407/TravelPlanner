@@ -141,6 +141,8 @@ export const tripPlanSchema = aiPlanSchema.extend({
   places: z.array(placeSchema),
   weather: weatherSchema.nullable(),
   source: z.enum(["ai", "fallback"]),
+  /** Set when AI planning was configured but failed and the backup planner was used. */
+  aiFailed: z.boolean().optional(),
   generatedAt: z.string(),
 });
 export type TripPlan = z.infer<typeof tripPlanSchema>;

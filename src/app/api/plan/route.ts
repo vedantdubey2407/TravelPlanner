@@ -21,8 +21,9 @@ export async function POST(req: Request) {
   }
 
   try {
-    const plan = await generatePlan(parsed.data);
-    return NextResponse.json(plan);
+    const { aiError, ...plan } = (await generatePlan(parsed.data)) as Awaited<ReturnType<typeof generatePlan>> & { aiError?: string };
+    // Show the AI failure reason while developing locally; never in production.
+    return NextResponse.json(process.env.NODE_ENV === "production" || !aiError ? plan : { ...plan, aiError });
   } catch (err) {
     if (err instanceof PlanError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error("[api/plan]", err);
