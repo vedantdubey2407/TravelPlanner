@@ -81,9 +81,14 @@ To check that your Gemini key works, open http://localhost:3000/api/health?check
 
 ## Deploying to Vercel
 
-1. Create a free Turso database: `turso db create travelplanner`, then `turso db tokens create travelplanner`.
-2. Import the repo on Vercel and set `DATABASE_URL`, `DATABASE_AUTH_TOKEN`, `NEXTAUTH_SECRET`, `NEXTAUTH_URL` and (optionally) `GEMINI_API_KEY`.
-3. Deploy. The tables are created automatically on the first request.
+1. On [vercel.com/new](https://vercel.com/new), import this GitHub repo (the defaults are fine).
+2. Before deploying, add environment variables:
+   - `NEXTAUTH_SECRET`: any long random string (required for sign-in)
+   - `GEMINI_API_KEY`: optional, turns on AI plans and chat
+3. Deploy. The planner works straight away.
+4. For accounts and saved trips that persist, add a database: in the project, open **Storage → Create Database → Turso** (free). Vercel adds `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` automatically; redeploy. Tables are created on the first request. Without it, accounts live in a temporary file and reset now and then.
+
+Check the deployment at `/api/health?check=ai`: it lists any missing settings under `warnings`.
 
 ## Screenshots
 

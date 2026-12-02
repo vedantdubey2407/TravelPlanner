@@ -2,6 +2,7 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/fraunces";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
+import { siteUrl } from "@/lib/env";
 import { ChatWidget } from "@/components/chat/chat-widget";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
   title: { default: "TravelPlanner — AI itineraries with maps, weather & budgets", template: "%s · TravelPlanner" },
   description:
     "Plan a trip in seconds: a day-by-day itinerary grouped by area, mapped stops, live weather, budget estimates and an AI travel assistant.",
-  metadataBase: new URL(process.env.NEXTAUTH_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(siteUrl),
   openGraph: { type: "website", siteName: "TravelPlanner" },
 };
 
