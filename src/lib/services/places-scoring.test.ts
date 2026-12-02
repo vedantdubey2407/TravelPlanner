@@ -18,8 +18,8 @@ describe("places scoring", () => {
   it("ranks popular attractions with images above obscure ones and de-duplicates", () => {
     const ranked = rankPlaces([
       p("Obscure Temple"),
-      p("Hawa Mahal", { image: "x.jpg", views: 90000 }),
-      p("Hawa Mahal (palace)", { image: "y.jpg", views: 100 }),
+      p("Hawa Mahal", { image: "x.jpg", length: 60000, linked: true }),
+      p("Hawa Mahal (palace)", { image: "y.jpg", length: 2000 }),
       p("Some Office Building", { views: 99999 }),
     ]);
     expect(ranked[0].title).toBe("Hawa Mahal");
@@ -35,14 +35,14 @@ describe("places scoring", () => {
 describe("density boost for regions", () => {
   it("prefers places in a hub over isolated ones of similar quality", () => {
     const hub = [
-      p("Baga Beach", { lat: 15.55, lon: 73.75, views: 5000, image: "x" }),
-      p("Calangute Beach", { lat: 15.54, lon: 73.76, views: 5000, image: "x" }),
-      p("Anjuna Beach", { lat: 15.58, lon: 73.74, views: 5000, image: "x" }),
+      p("Baga Beach", { lat: 15.55, lon: 73.75, length: 40000, image: "x" }),
+      p("Calangute Beach", { lat: 15.54, lon: 73.76, length: 40000, image: "x" }),
+      p("Anjuna Beach", { lat: 15.58, lon: 73.74, length: 40000, image: "x" }),
     ];
-    const isolated = p("Remote Waterfall", { lat: 15.0, lon: 74.3, views: 6000, image: "x" });
+    const isolated = p("Remote Waterfall", { lat: 15.0, lon: 74.3, length: 60000, image: "x" });
     const ranked = rankPlaces([isolated, ...hub], [], 10, 20);
     expect(ranked[ranked.length - 1].title).toBe("Remote Waterfall");
-    // without the boost the more-viewed isolated place wins
+    // without the boost the longer (more notable) isolated article wins
     expect(rankPlaces([isolated, ...hub])[0].title).toBe("Remote Waterfall");
   });
 });
@@ -71,5 +71,18 @@ describe("events are not places", () => {
     expect(isRejected(p("Epidemics in Chorão Island", { description: "Disease outbreak in Goa, India", hint: "beach" }))).toBe(true);
     expect(isRejected(p("Battle of Goa (1638)", { description: "1638 naval battle" }))).toBe(true);
     expect(isRejected(p("Fort Aguada", { description: "Historic site in Goa, India" }))).toBe(false);
+  });
+});
+
+describe("mergeDuplicates", () => {
+  it("combines signals from different searches", async () => {
+    const { mergeDuplicates } = await import("./places-scoring");
+    const merged = mergeDuplicates([
+      { pageid: 1, title: "Eiffel Tower", lat: 48.85, lon: 2.29, linked: true, length: 98000 },
+      { pageid: 1, title: "Eiffel Tower", lat: 48.85, lon: 2.29, image: "x.jpg", views: 500 },
+      { pageid: 2, title: "Louvre", lat: 48.86, lon: 2.33 },
+    ]);
+    expect(merged).toHaveLength(2);
+    expect(merged[0]).toMatchObject({ linked: true, length: 98000, image: "x.jpg", views: 500 });
   });
 });

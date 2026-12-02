@@ -2,7 +2,7 @@ import "server-only";
 import { fetchJson, settle } from "../http";
 import type { Destination, Place } from "../planner/schema";
 import { bboxDiagonalKm } from "../planner/geo";
-import { INTEREST_SEARCH, pickHubs, rankPlaces, type RawWikiPlace } from "./places-scoring";
+import { INTEREST_SEARCH, mergeDuplicates, pickHubs, rankPlaces, type RawWikiPlace } from "./places-scoring";
 
 const API = "https://en.wikipedia.org/w/api.php";
 
@@ -16,9 +16,10 @@ type WikiPage = {
   pageviews?: Record<string, number | null>;
   pageprops?: { disambiguation?: string };
   extract?: string;
+  length?: number;
 };
 
-type QueryResponse = { query?: { pages?: WikiPage[] } };
+type QueryResponse = { query?: { pages?: WikiPage[] }; continue?: Record<string, string> };
 
 const COMMON_PROPS = {
   action: "query",
@@ -46,7 +47,39 @@ function toRaw(pages: WikiPage[] = []): RawWikiPlace[] {
       image: p.thumbnail?.source,
       url: p.fullurl,
       views: Object.values(p.pageviews ?? {}).reduce<number>((s, v) => s + (v ?? 0), 0),
+      length: p.length,
     }));
+}
+
+/**
+ * Places the destination's own Wikipedia article links to. This is the strongest
+ * "is it famous?" signal we have: the Paris article links the Louvre and Eiffel Tower,
+ * not the side streets nearest the city centre.
+ */
+async function linkedPlaces(title: string): Promise<RawWikiPlace[]> {
+  const out: RawWikiPlace[] = [];
+  let cont: Record<string, string> = {};
+  for (let i = 0; i < 4; i++) {
+    const params = new URLSearchParams({
+      action: "query",
+      format: "json",
+      formatversion: "2",
+      generator: "links",
+      titles: title,
+      gpllimit: "max",
+      gplnamespace: "0",
+      prop: "coordinates|description|info|pageprops",
+      ppprop: "disambiguation",
+      colimit: "max",
+      origin: "*",
+      ...cont,
+    });
+    const data = await fetchJson<QueryResponse>(`${API}?${params}`, { timeoutMs: 10000 });
+    out.push(...toRaw(data.query?.pages).map((p) => ({ ...p, linked: true })));
+    if (!data.continue) break;
+    cont = data.continue;
+  }
+  return out;
 }
 
 async function geosearch(lat: number, lon: number, radius = 10000): Promise<RawWikiPlace[]> {
@@ -96,6 +129,7 @@ export async function findPlaces(dest: Destination & { wikiTitle?: string }, int
     .map(({ q, hint }) => settle(textSearch(`${dest.name} ${q}`), [], "wiki interest search").then((ps) => ps.map((p) => ({ ...p, hint }))));
 
   const batches = await Promise.all([
+    settle(linkedPlaces(dest.wikiTitle ?? dest.name), [], "wiki links"),
     big ? Promise.resolve([]) : settle(geosearch(dest.lat, dest.lon), [], "wiki geosearch"),
     settle(textSearch(`${dest.name} ${keywords}`), [], "wiki search"),
     big ? settle(textSearch(`tourist attractions in ${dest.name}`), [], "wiki search") : Promise.resolve([]),
@@ -113,10 +147,10 @@ export async function findPlaces(dest: Destination & { wikiTitle?: string }, int
 
   // Drop the destination's own article ("Goa", "Jaipur") — it's the place itself, not a sight in it.
   const self = new Set([dest.name.toLowerCase(), dest.wikiTitle?.toLowerCase()].filter(Boolean));
-  raw = raw.filter((p) => !self.has(p.title.toLowerCase()));
+  raw = mergeDuplicates(raw.filter((p) => !self.has(p.title.toLowerCase())));
 
   const ranked = rankPlaces(raw, interests, 40, big ? 20 : undefined);
-  const extracts = await settle(getExtracts(ranked.slice(0, 30).map((p) => p.title)), {}, "wiki extracts");
+  const details = await settle(getDetails(ranked.slice(0, 40).map((p) => p.title)), {}, "wiki details");
 
   const suffix = new RegExp(`,\\s*${dest.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
   return ranked.map((p) => ({
@@ -125,33 +159,44 @@ export async function findPlaces(dest: Destination & { wikiTitle?: string }, int
     lat: p.lat,
     lon: p.lon,
     description: p.description,
-    extract: extracts[p.title],
-    image: p.image,
-    url: p.url,
+    extract: details[p.title]?.extract,
+    image: p.image ?? details[p.title]?.image,
+    url: p.url ?? details[p.title]?.url ?? `https://en.wikipedia.org/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}`,
     category: p.category,
     score: Math.round(p.score * 10) / 10,
   }));
 }
 
-/** Short plain-text intros for up to N titles (API caps extracts at 20 per call). */
-async function getExtracts(titles: string[]): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
-  for (let i = 0; i < titles.length; i += 20) {
-    const params = new URLSearchParams({
-      action: "query",
-      format: "json",
-      formatversion: "2",
-      prop: "extracts",
-      exintro: "1",
-      explaintext: "1",
-      exsentences: "4",
-      exlimit: "20",
-      titles: titles.slice(i, i + 20).join("|"),
-      origin: "*",
-    });
-    const data = await fetchJson<QueryResponse>(`${API}?${params}`);
-    for (const p of data.query?.pages ?? []) if (p.extract) out[p.title] = p.extract.trim();
-  }
+/** Intro text, photo and URL for up to N titles (the API caps extracts at 20 per call). */
+async function getDetails(titles: string[]): Promise<Record<string, { extract?: string; image?: string; url?: string }>> {
+  const out: Record<string, { extract?: string; image?: string; url?: string }> = {};
+  const batches = [];
+  for (let i = 0; i < titles.length; i += 20) batches.push(titles.slice(i, i + 20));
+  await Promise.all(
+    batches.map(async (batch) => {
+      const params = new URLSearchParams({
+        action: "query",
+        format: "json",
+        formatversion: "2",
+        prop: "extracts|pageimages|info",
+        exintro: "1",
+        explaintext: "1",
+        exsentences: "4",
+        exlimit: "20",
+        piprop: "thumbnail",
+        pithumbsize: "640",
+        pilimit: "20",
+        inprop: "url",
+        titles: batch.join("|"),
+        redirects: "1",
+        origin: "*",
+      });
+      const data = await fetchJson<QueryResponse>(`${API}?${params}`);
+      for (const p of data.query?.pages ?? []) {
+        out[p.title] = { extract: p.extract?.trim(), image: p.thumbnail?.source, url: p.fullurl };
+      }
+    }),
+  );
   return out;
 }
 

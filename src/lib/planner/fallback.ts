@@ -4,7 +4,7 @@
  * so each day stays in one part of town, orders stops by walking distance and
  * estimates a budget from per-tier daily rates. Pure — no I/O — and unit-tested.
  */
-import { clusterIntoDays } from "./geo";
+import { clusterIntoDays, compactDays, spreadKm } from "./geo";
 import type { Activity, AiPlan, Day, Place, PlanRequest, Weather } from "./schema";
 
 type Rates = { stay: number; food: number; activities: number; transport: number };
@@ -100,8 +100,10 @@ export function buildFallbackPlan(
   const perDay = PER_DAY[req.pace];
   const slots = SLOT_PATTERN[perDay];
   // Evenings use generic ideas if we run short, so we need at most `perDay` places per day.
-  const pool = places.slice(0, req.days * perDay);
-  const groups = clusterIntoDays(pool, req.days, perDay);
+  const top = places.slice(0, req.days * perDay);
+  // In a big region the best places can be far apart; build each day around one area instead.
+  const groups = spreadKm(top) > 60 ? compactDays(places, req.days, perDay, 40) : clusterIntoDays(top, req.days, perDay);
+  const pool = groups.flat();
 
   const days: Day[] = groups.map((group, i) => {
     const activities: Activity[] = slots.map((slot, j) => {

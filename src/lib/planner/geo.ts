@@ -93,3 +93,37 @@ export function clusterIntoDays<T extends LatLon>(points: T[], k: number, perDay
   while (groups.length < k) groups.push([]);
   return groups.map((g) => orderByNearest(g));
 }
+
+/**
+ * Plan days for a big region so every day stays local: repeatedly take the best remaining
+ * place as a base and give it as many whole days as the good places within `radiusKm`
+ * can fill. Input must be sorted best-first. Returns one array of places per day.
+ */
+export function compactDays<T extends LatLon>(places: T[], days: number, perDay: number, radiusKm = 40): T[][] {
+  const remaining = [...places];
+  const out: T[][] = [];
+  while (out.length < days && remaining.length) {
+    const base = remaining[0];
+    const near = remaining.filter((p) => haversineKm(base, p) <= radiusKm);
+    const k = Math.min(days - out.length, Math.floor(near.length / perDay));
+    if (k > 0) {
+      const picked = near.slice(0, k * perDay);
+      out.push(...clusterIntoDays(picked, k, perDay).filter((d) => d.length));
+      for (const p of picked) remaining.splice(remaining.indexOf(p), 1);
+    } else {
+      remaining.shift(); // isolated place: skip it as a base
+    }
+  }
+  // Not enough compact areas: fill the remaining days with the best leftovers, nearest-first.
+  const used = new Set(out.flat());
+  const leftovers = places.filter((p) => !used.has(p));
+  while (out.length < days) out.push(orderByNearest(leftovers.splice(0, perDay)));
+  return out;
+}
+
+/** Largest distance between any two points, in km. */
+export function spreadKm(points: LatLon[]) {
+  let m = 0;
+  for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) m = Math.max(m, haversineKm(points[i], points[j]));
+  return m;
+}
