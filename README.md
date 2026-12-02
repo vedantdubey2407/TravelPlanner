@@ -1,5 +1,7 @@
 # ✈️ TravelPlanner
 
+**🌐 Live demo: [travel-planner-ecru-delta.vercel.app](https://travel-planner-ecru-delta.vercel.app/)**
+
 **Plan a whole trip in seconds.** Enter a destination and get a day-by-day itinerary built from real places: stops grouped by area, pinned on a map, checked against the weather and budgeted. Then refine it with an AI travel assistant.
 
 > Works with **zero API keys**: it uses OpenStreetMap, Wikipedia and Open-Meteo. Add a free Gemini key to unlock AI-written itineraries and the chat assistant.
