@@ -131,6 +131,8 @@ describe("generatePlan (with Gemini)", () => {
     const { generatePlan } = await load("test-key");
     const plan = await generatePlan({ ...req, destination: "Jaipur garbage" });
     expect(plan.source).toBe("fallback");
+    expect(plan.aiFailed).toBe(true);
+    expect((plan as { aiError?: string }).aiError).toMatch(/invalid JSON/);
     expect(plan.days).toHaveLength(3);
   });
 

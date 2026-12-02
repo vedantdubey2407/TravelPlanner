@@ -1,4 +1,5 @@
 import "server-only";
+import { ZodError } from "zod";
 import { features } from "../env";
 import { settle } from "../http";
 import { TTLCache } from "../cache";
@@ -73,6 +74,20 @@ Return exactly ${req.days} days numbered 1..${req.days}. Each day: a short evoca
 Also: a 2-3 sentence overview, bestTimeToVisit, 2-3 areas to stay (with why and a price range), 4-6 local dishes, 5-8 practical tips, and a packing list.`;
 }
 
+/** One readable line from a Gemini / JSON / validation error, with API keys hidden. */
+function describeAiError(err: unknown): string {
+  let msg: string;
+  if (err instanceof ZodError) {
+    msg = "Model output didn't match the plan format: " + err.issues.slice(0, 3).map((i) => `${i.path.join(".")} ${i.message}`).join("; ");
+  } else if (err instanceof SyntaxError) {
+    msg = "Model returned invalid JSON: " + err.message;
+  } else {
+    const e = err as { status?: number; message?: string };
+    msg = `${e.status ? e.status + " " : ""}${e.message ?? String(err)}`;
+  }
+  return msg.replace(/AIza[0-9A-Za-z_-]{20,}/g, "AIza…").slice(0, 500);
+}
+
 export async function generatePlan(req: PlanRequest): Promise<TripPlan> {
   const key = JSON.stringify(req);
   const hit = cache.get(key);
@@ -99,6 +114,7 @@ export async function generatePlan(req: PlanRequest): Promise<TripPlan> {
 
   let plan: AiPlan | null = null;
   let source: TripPlan["source"] = "fallback";
+  let aiError: string | undefined;
 
   if (features.ai) {
     try {
@@ -110,7 +126,8 @@ export async function generatePlan(req: PlanRequest): Promise<TripPlan> {
       plan = { ...ai, days: normalizeDays(ai, req.days, places.length ? fallback().days : undefined) };
       source = "ai";
     } catch (err) {
-      console.error("[planner] AI generation failed, using fallback:", err instanceof Error ? err.message : err);
+      aiError = describeAiError(err);
+      console.error("[planner] AI generation failed, using fallback:", aiError);
     }
   }
 
@@ -132,8 +149,11 @@ export async function generatePlan(req: PlanRequest): Promise<TripPlan> {
     places,
     weather,
     source,
+    aiFailed: aiError ? true : undefined,
     generatedAt: new Date().toISOString(),
   };
+  // Don't cache a plan where the AI failed: the next request should try the AI again.
+  if (aiError) return Object.assign(result, { aiError });
   cache.set(key, result);
   return result;
 }

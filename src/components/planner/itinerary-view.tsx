@@ -156,6 +156,12 @@ export function ItineraryView({ plan, actions }: { plan: TripPlan; actions?: Rea
         </div>
       </section>
 
+      {plan.aiFailed && (
+        <p className="no-print rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
+          The AI planner was unavailable just now, so this itinerary was built from public data instead. Try generating again in a moment for an AI-written plan.
+        </p>
+      )}
+
       {plan.weather && <WeatherStrip weather={plan.weather} />}
 
       {/* Day selector */}
