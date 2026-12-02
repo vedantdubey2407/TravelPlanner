@@ -6,7 +6,7 @@ export const env = {
   geminiModel: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
   databaseUrl: process.env.DATABASE_URL?.trim() || "file:./local.db",
   databaseToken: process.env.DATABASE_AUTH_TOKEN?.trim() || undefined,
-  contactEmail: process.env.CONTACT_EMAIL?.trim() || "travelplanner@example.com",
+  contactEmail: process.env.CONTACT_EMAIL?.trim() || null,
 };
 
 export const features = {
@@ -14,4 +14,4 @@ export const features = {
 };
 
 /** User-Agent for public APIs (Nominatim / Wikipedia require an identifying UA). */
-export const USER_AGENT = `TravelPlanner/2.0 (${env.contactEmail})`;
+export const USER_AGENT = `TravelPlanner/2.0 (+https://github.com/vedantdubey2407/TravelPlanner${env.contactEmail ? `; ${env.contactEmail}` : ""})`;
